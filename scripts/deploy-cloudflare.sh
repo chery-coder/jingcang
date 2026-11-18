@@ -8,6 +8,7 @@ echo "Current User: $(whoami 2>/dev/null || id -u 2>/dev/null || echo 'unknown')
 
 export CLOUDFLARE_API_TOKEN="${CLOUDFLARE_API_TOKEN:?CLOUDFLARE_API_TOKEN is required}"
 export CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-c9bd81d548281ed42de6ced9c0eaa9cd}"
+export CI=true
 
 # 配置国内 npm 镜像源加速下载
 npm config set registry https://registry.npmmirror.com
@@ -18,13 +19,14 @@ mkdir -p "$HOME/.npm-global"
 npm config set prefix "$HOME/.npm-global"
 export PATH="$HOME/.npm-global/bin:$PATH"
 
-# 安装兼容 Node 18/20 的 pnpm 9.x 与 wrangler
-npm install -g pnpm@9.15.5 wrangler --registry=https://registry.npmmirror.com
+# 安装全平台全 Node 版本 (18/20/22) 兼容的 pnpm 与 wrangler@3
+npm install -g pnpm@9.15.5 wrangler@3 --registry=https://registry.npmmirror.com
 
 echo "pnpm version: $(pnpm -v)"
 echo "wrangler version: $(wrangler -v)"
 
 echo "=== [3/5] 安装项目依赖 ==="
+pnpm config set engine-strict false
 pnpm install --no-frozen-lockfile
 
 echo "=== [4/5] 构建 contracts 与 console-web ==="

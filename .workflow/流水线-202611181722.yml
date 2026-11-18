@@ -2,12 +2,10 @@ version: "1.0"
 name: 流水线-202611181722
 displayName: 流水线-202611181722
 triggers:
-  trigger: auto
   push:
     branches:
-      precise:
-        - main
-        - feat/mobile-device-cloud
+      prefix:
+        - ''
 stages:
   - name: deploy-stage
     displayName: 构建与部署阶段
@@ -17,6 +15,6 @@ stages:
       - step: build@nodejs
         name: build-and-deploy
         displayName: 构建前端并发布到 Cloudflare Pages
-        nodeVersion: 20
+        nodeVersion: 18.16.0
         commands:
           - bash scripts/deploy-cloudflare.sh
