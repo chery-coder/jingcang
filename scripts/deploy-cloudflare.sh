@@ -4,6 +4,7 @@ set -e
 echo "=== [1/5] 检查环境与基础配置 ==="
 echo "Node Version: $(node -v)"
 echo "NPM Version: $(npm -v)"
+echo "Current User: $(whoami 2>/dev/null || id -u 2>/dev/null || echo 'unknown')"
 
 export CLOUDFLARE_API_TOKEN="${CLOUDFLARE_API_TOKEN:?CLOUDFLARE_API_TOKEN is required}"
 export CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-c9bd81d548281ed42de6ced9c0eaa9cd}"
@@ -11,18 +12,19 @@ export CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-c9bd81d548281ed42de6ced9c
 # 配置国内 npm 镜像源加速下载
 npm config set registry https://registry.npmmirror.com
 
-echo "=== [2/5] 安装兼容的 pnpm 与 wrangler ==="
-# 使用广泛兼容 Node 18/20 的 pnpm 9.x，杜绝 pnpm 11+ 对 node:sqlite 的强依赖错误
-npm install -g pnpm@9.15.5 wrangler --registry=https://registry.npmmirror.com
+echo "=== [2/5] 隔离安装用户级 pnpm 与 wrangler ==="
+# 配置用户级全局目录，彻底避免 CI 非 root 运行环境报 EACCES: permission denied
+mkdir -p "$HOME/.npm-global"
+npm config set prefix "$HOME/.npm-global"
+export PATH="$HOME/.npm-global/bin:$PATH"
 
-# 确保全局安装命令路径已注入 PATH
-GLOBAL_BIN="$(npm prefix -g)/bin"
-export PATH="$GLOBAL_BIN:$PATH"
+# 安装兼容 Node 18/20 的 pnpm 9.x 与 wrangler
+npm install -g pnpm@9.15.5 wrangler --registry=https://registry.npmmirror.com
 
 echo "pnpm version: $(pnpm -v)"
 echo "wrangler version: $(wrangler -v)"
 
-echo "=== [3/5] 安装依赖 ==="
+echo "=== [3/5] 安装项目依赖 ==="
 pnpm install --no-frozen-lockfile
 
 echo "=== [4/5] 构建 contracts 与 console-web ==="
@@ -47,10 +49,10 @@ echo "目标构建分支: $BRANCH"
 
 if [ "$BRANCH" = "main" ]; then
   echo ">>> 发布 PC 测试项目到 Cloudflare Pages (jingcang-pc)..."
-  wrangler pages deploy apps/console-web/dist --project-name jingcang-pc --branch main --commit-dirty=true
+  wrangler pages deploy apps/console-web/dist --project-name jingcang-pc --branch main --commit-dirty
 else
   echo ">>> 发布移动端项目到 Cloudflare Pages (jingcang-mobile)..."
-  wrangler pages deploy apps/console-web/dist --project-name jingcang-mobile --branch "$BRANCH" --commit-dirty=true
+  wrangler pages deploy apps/console-web/dist --project-name jingcang-mobile --branch "$BRANCH" --commit-dirty
 fi
 
 echo "=== 部署任务圆满完成！==="

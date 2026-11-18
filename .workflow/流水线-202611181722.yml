@@ -9,8 +9,7 @@ triggers:
         - main
         - feat/mobile-device-cloud
 stages:
-  - stage: deploy-stage
-    name: deploy-stage
+  - name: deploy-stage
     displayName: 构建与部署阶段
     strategy: naturally
     trigger: auto
