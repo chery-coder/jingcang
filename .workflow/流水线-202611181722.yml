@@ -17,22 +17,4 @@ stages:
         displayName: 构建前端并发布到 Cloudflare Pages
         nodeVersion: 20
         commands:
-          - export CLOUDFLARE_API_TOKEN="${CLOUDFLARE_API_TOKEN:?CLOUDFLARE_API_TOKEN is required}"
-          - export CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-c9bd81d548281ed42de6ced9c0eaa9cd}"
-          - npm install -g pnpm@11.1.2 wrangler
-          - pnpm install
-          - pnpm --filter @jingcang/contracts build
-          - pnpm --filter @jingcang/console-web build
-          - |
-            if [ ! -f apps/console-web/dist/_redirects ]; then
-              echo "/* /index.html 200" > apps/console-web/dist/_redirects
-            fi
-            TARGET_BRANCH="${GITEE_BRANCH:-$(git rev-parse --abbrev-ref HEAD)}"
-            echo "当前构建目标分支: $TARGET_BRANCH"
-            if [ "$TARGET_BRANCH" = "main" ]; then
-              echo ">>> 正在发布 PC 端测试项目到 Cloudflare Pages (jingcang-pc)..."
-              npx wrangler pages deploy apps/console-web/dist --project-name jingcang-pc --branch main --commit-dirty=true
-            else
-              echo ">>> 正在发布移动端项目到 Cloudflare Pages (jingcang-mobile)..."
-              npx wrangler pages deploy apps/console-web/dist --project-name jingcang-mobile --branch "$TARGET_BRANCH" --commit-dirty=true
-            fi
+          - bash scripts/deploy-cloudflare.sh
