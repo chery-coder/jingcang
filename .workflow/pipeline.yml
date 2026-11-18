@@ -1,0 +1,34 @@
+name: cloudflare-pages-deploy
+displayName: 'Cloudflare Pages 自动部署'
+triggers:
+  push:
+    branches:
+      - main
+      - feat/mobile-device-cloud
+stages:
+  - name: deploy-stage
+    displayName: '构建与部署阶段'
+    strategy:
+      nodedist: manual
+    steps:
+      - step: build@nodejs
+        name: build-and-deploy
+        displayName: '构建前端并自动发布到 Cloudflare Pages'
+        nodeVersion: 20
+        commands:
+          - export CLOUDFLARE_API_TOKEN="${CLOUDFLARE_API_TOKEN:?CLOUDFLARE_API_TOKEN is required}"
+          - export CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-c9bd81d548281ed42de6ced9c0eaa9cd}"
+          - npm install -g pnpm@11.1.2 wrangler
+          - pnpm install
+          - pnpm --filter @jingcang/contracts build
+          - pnpm --filter @jingcang/console-web build
+          - |
+            TARGET_BRANCH="${GITEE_BRANCH:-$(git rev-parse --abbrev-ref HEAD)}"
+            echo "当前目标分支: $TARGET_BRANCH"
+            if [ "$TARGET_BRANCH" = "main" ]; then
+              echo ">>> 正在发布 PC 端测试平台到 Cloudflare Pages (jingcang-pc)..."
+              npx wrangler pages deploy apps/console-web/dist --project-name jingcang-pc --branch main --commit-dirty=true
+            else
+              echo ">>> 正在发布移动端云测平台到 Cloudflare Pages (jingcang-mobile)..."
+              npx wrangler pages deploy apps/console-web/dist --project-name jingcang-mobile --branch "$TARGET_BRANCH" --commit-dirty=true
+            fi
