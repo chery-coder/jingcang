@@ -4,10 +4,14 @@ displayName: 流水线-202611181722
 triggers:
   push:
     branches:
+      precise:
+        - main
+        - feat/mobile-device-cloud
       prefix:
         - ''
 stages:
-  - name: deploy-stage
+  - stage: deploy-stage
+    name: deploy-stage
     displayName: 构建与部署阶段
     strategy:
       nodedist: manual
