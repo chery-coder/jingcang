@@ -1,19 +1,20 @@
-name: cloudflare-pages-deploy
-displayName: 'Cloudflare Pages 自动部署'
+version: "1.0"
+name: 流水线-202611181722
+displayName: 流水线-202611181722
 triggers:
   push:
     branches:
-      - main
-      - feat/mobile-device-cloud
+      prefix:
+        - ''
 stages:
   - name: deploy-stage
-    displayName: '构建与部署阶段'
+    displayName: 构建与部署阶段
     strategy:
       nodedist: manual
     steps:
       - step: build@nodejs
         name: build-and-deploy
-        displayName: '构建前端并自动发布到 Cloudflare Pages'
+        displayName: 构建前端并发布到 Cloudflare Pages
         nodeVersion: 20
         commands:
           - export CLOUDFLARE_API_TOKEN="${CLOUDFLARE_API_TOKEN:?CLOUDFLARE_API_TOKEN is required}"
@@ -23,12 +24,15 @@ stages:
           - pnpm --filter @jingcang/contracts build
           - pnpm --filter @jingcang/console-web build
           - |
+            if [ ! -f apps/console-web/dist/_redirects ]; then
+              echo "/* /index.html 200" > apps/console-web/dist/_redirects
+            fi
             TARGET_BRANCH="${GITEE_BRANCH:-$(git rev-parse --abbrev-ref HEAD)}"
-            echo "当前目标分支: $TARGET_BRANCH"
+            echo "当前构建目标分支: $TARGET_BRANCH"
             if [ "$TARGET_BRANCH" = "main" ]; then
-              echo ">>> 正在发布 PC 端测试平台到 Cloudflare Pages (jingcang-pc)..."
+              echo ">>> 正在发布 PC 端测试项目到 Cloudflare Pages (jingcang-pc)..."
               npx wrangler pages deploy apps/console-web/dist --project-name jingcang-pc --branch main --commit-dirty=true
             else
-              echo ">>> 正在发布移动端云测平台到 Cloudflare Pages (jingcang-mobile)..."
+              echo ">>> 正在发布移动端项目到 Cloudflare Pages (jingcang-mobile)..."
               npx wrangler pages deploy apps/console-web/dist --project-name jingcang-mobile --branch "$TARGET_BRANCH" --commit-dirty=true
             fi
