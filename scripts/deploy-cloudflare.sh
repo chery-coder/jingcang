@@ -15,11 +15,15 @@ echo "=== [2/5] 安装兼容的 pnpm 与 wrangler ==="
 # 使用广泛兼容 Node 18/20 的 pnpm 9.x，杜绝 pnpm 11+ 对 node:sqlite 的强依赖错误
 npm install -g pnpm@9.15.5 wrangler --registry=https://registry.npmmirror.com
 
+# 确保全局安装命令路径已注入 PATH
+GLOBAL_BIN="$(npm prefix -g)/bin"
+export PATH="$GLOBAL_BIN:$PATH"
+
 echo "pnpm version: $(pnpm -v)"
 echo "wrangler version: $(wrangler -v)"
 
 echo "=== [3/5] 安装依赖 ==="
-pnpm install
+pnpm install --no-frozen-lockfile
 
 echo "=== [4/5] 构建 contracts 与 console-web ==="
 pnpm --filter @jingcang/contracts build

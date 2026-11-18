@@ -2,19 +2,18 @@ version: "1.0"
 name: 流水线-202611181722
 displayName: 流水线-202611181722
 triggers:
+  trigger: auto
   push:
     branches:
       precise:
         - main
         - feat/mobile-device-cloud
-      prefix:
-        - ''
 stages:
   - stage: deploy-stage
     name: deploy-stage
     displayName: 构建与部署阶段
-    strategy:
-      nodedist: manual
+    strategy: naturally
+    trigger: auto
     steps:
       - step: build@nodejs
         name: build-and-deploy
