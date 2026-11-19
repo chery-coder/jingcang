@@ -7,14 +7,14 @@ type Image={apiLevel:number;flavor:string;abi:string;installed:boolean};
 type Profile={id:string;apiLevel:number|null;systemImage:string;managed?:boolean;lifecycle?:{status:string;serial:string}|null};
 type Props={images:Image[];profiles:Profile[];onRefresh:()=>Promise<unknown>;onEnvironment:()=>void;onDevices:()=>void};
 const packageId=(image:Image)=>'system-images;android-'+image.apiLevel+';'+image.flavor+';'+image.abi;
-const flavorName=(flavor:string,api?:number)=>api===17&&flavor==='default'?'Google APIs':({default:'AOSP',google_apis:'Google APIs',google_apis_playstore:'Google Play'} as Record<string,string>)[flavor]||flavor;
+const flavorName=(flavor:string,api?:number)=>api===17&&flavor==='default'?'Google APIs':({default:'AOSP',google_apis:'Google APIs',google_apis_playstore:'Google Play'} as Record<string,string>)[flavor]||flavor||'AOSP';
 const androidName=(api:number)=>({17:'4.2',18:'4.3',19:'4.4',21:'5.0',22:'5.1',23:'6.0',24:'7.0',25:'7.1',26:'8.0',27:'8.1',28:'9',29:'10',30:'11',31:'12',32:'12L',33:'13',34:'14',35:'15',36:'16'} as Record<number,string>)[api]||'API '+api;
-const identifier=(image:Image)=>'JingCang_Test_API'+image.apiLevel+'_'+image.flavor+'_'+image.abi;
-const legacyIdentifier=(image:Image)=>'JingCang_Test_API'+image.apiLevel+'_'+image.abi;
+const identifier=(image:Image)=>'JingCang_Test_API'+image.apiLevel+'_'+(image.flavor||'default')+'_'+(image.abi||'x86_64');
+const legacyIdentifier=(image:Image)=>'JingCang_Test_API'+image.apiLevel+'_'+(image.abi||'x86_64');
 const exactImage=(image:Image,profile:Profile)=>{
- const path=profile.systemImage.replaceAll('\\','/').replace(/\/+$/,'').toLowerCase();
- const part='system-images/android-'+image.apiLevel+'/'+image.flavor+'/'+image.abi;
- return path===part||path.endsWith('/'+part);
+ const path=(profile.systemImage||'').replaceAll('\\','/').replace(/\/+$/,'').toLowerCase();
+ const part='system-images/android-'+image.apiLevel+'/'+(image.flavor||'default')+'/'+(image.abi||'x86_64');
+ return Boolean(path)&&(path===part||path.endsWith('/'+part));
 };
 export function OemEmulatorQuickStart({images,profiles,onRefresh,onEnvironment,onDevices}:Props){
  const installed=useMemo(()=>images.filter(i=>i.installed&&i.apiLevel>=17&&['x86','x86_64'].includes(i.abi)&&['default','google_apis','google_apis_playstore'].includes(i.flavor))

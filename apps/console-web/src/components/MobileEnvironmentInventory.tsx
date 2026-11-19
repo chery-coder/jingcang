@@ -34,8 +34,8 @@ const managedAvdName=(image:InstalledAndroidImage)=>`JingCang_Test_API${image.ap
 const legacyManagedAvdName=(image:InstalledAndroidImage)=>`JingCang_Test_API${image.apiLevel}_${image.abi}`;
 const imagePath=(image:InstalledAndroidImage)=>`system-images/android-${image.apiLevel}/${image.flavor}/${image.abi}`;
 const imageMatchesProfile=(image:InstalledAndroidImage,profile:AndroidAvdProfile)=>{
- const path=profile.systemImage.replace(/\\/g,'/').replace(/\/+$/,'').toLowerCase();
- return path===imagePath(image)||path.endsWith('/'+imagePath(image));
+ const path=(profile.systemImage||'').replace(/\\/g,'/').replace(/\/+$/,'').toLowerCase();
+ return Boolean(path)&&(path===imagePath(image)||path.endsWith('/'+imagePath(image)));
 };
 const isSystemSupported=(image:InstalledAndroidImage)=>image.installed&&image.apiLevel>=17&&
  ['default','google_apis','google_apis_playstore'].includes(image.flavor)&&['x86','x86_64'].includes(image.abi);
@@ -60,11 +60,11 @@ export function profileStatus(profile:AndroidAvdProfile){
  if(code==='timeout'||code==='failed'||code==='error')return {text:lifecycleLabel[code],tone:'danger' as const};
  return {text:lifecycleLabel[code]||'未启动',tone:'neutral' as const};
 }
-const flavorLabel=(flavor:string,api?:number)=>api===17&&flavor==='default'?'Google APIs':flavor==='default'?'AOSP':flavor==='google_apis_playstore'?'Google Play':flavor==='google_apis'?'Google APIs':flavor.replace(/_/g,' ');
+const flavorLabel=(flavor?:string,api?:number)=>api===17&&flavor==='default'?'Google APIs':flavor==='default'?'AOSP':flavor==='google_apis_playstore'?'Google Play':flavor==='google_apis'?'Google APIs':(flavor||'').replace(/_/g,' ')||'AOSP';
 const androidVersion=(api:number|null)=>({17:'Android 4.2',18:'Android 4.3',19:'Android 4.4',21:'Android 5.0',22:'Android 5.1',23:'Android 6.0',24:'Android 7.0',25:'Android 7.1',26:'Android 8.0',27:'Android 8.1',28:'Android 9',29:'Android 10',30:'Android 11',31:'Android 12',32:'Android 12L',33:'Android 13',34:'Android 14',35:'Android 15',36:'Android 16'} as Record<number,string>)[api||-1]||'Android 版本待识别';
 
 export function MobileEnvironmentInventory({images,profiles,capacity,busy,leasedSerials,availableSerials,onSelectDevice,onCreate,onStart,onStop,onDelete,onDeleteImage}:Props){
- const sortedImages=[...images].sort((a,b)=>b.apiLevel-a.apiLevel||a.flavor.localeCompare(b.flavor));
+ const sortedImages=[...images].sort((a,b)=>b.apiLevel-a.apiLevel||(a.flavor||'').localeCompare(b.flavor||''));
  const sortedProfiles=[...profiles].sort((a,b)=>{
   const ar=profileStatus(a).tone==='success'?0:profileStatus(a).tone==='warning'?1:2;
   const br=profileStatus(b).tone==='success'?0:profileStatus(b).tone==='warning'?1:2;
@@ -87,8 +87,9 @@ export function MobileEnvironmentInventory({images,profiles,capacity,busy,leased
      const disabled=busy||!supported||alreadyCreated;
      const packageId='system-images;android-'+i.apiLevel+';'+i.flavor+';'+i.abi;
      const linked=[...new Set([...(i.usedBy||[]),...profiles.filter(p=>{
-       const sysdir=p.systemImage.replace(/\\/g,'/').replace(/\/+$/,'').toLowerCase();
-       return sysdir.endsWith('/system-images/android-'+i.apiLevel+'/'+i.flavor+'/'+i.abi)||sysdir==='system-images/android-'+i.apiLevel+'/'+i.flavor+'/'+i.abi;
+       const sysdir=(p.systemImage||'').replace(/\\/g,'/').replace(/\/+$/,'').toLowerCase();
+       const target=('system-images/android-'+i.apiLevel+'/'+(i.flavor||'default')+'/'+(i.abi||'x86_64')).toLowerCase();
+       return Boolean(sysdir)&&(sysdir.endsWith('/'+target)||sysdir===target);
      }).map(p=>p.id)])];
      const canRemove=!busy&&linked.length===0;
      return <article className="mobile-env-image-card" key={i.apiLevel+':'+i.flavor+':'+i.abi}>

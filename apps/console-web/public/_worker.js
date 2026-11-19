@@ -334,8 +334,8 @@ export default {
         success: true,
         data: {
           images: [
-            { packageId: "system-images;android-34;google_apis;x86_64", apiLevel: 34, variant: "google_apis", installed: true, sizeMb: 2850 },
-            { packageId: "system-images;android-35;default;x86_64", apiLevel: 35, variant: "default", installed: true, sizeMb: 2600 }
+            { packageId: "system-images;android-34;google_apis;x86_64", apiLevel: 34, flavor: "google_apis", variant: "google_apis", abi: "x86_64", installed: true, sizeMb: 2850 },
+            { packageId: "system-images;android-35;default;x86_64", apiLevel: 35, flavor: "default", variant: "default", abi: "x86_64", installed: true, sizeMb: 2600 }
           ]
         }
       });
