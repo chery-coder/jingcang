@@ -1,3 +1,4 @@
+import { CustomSelect } from '../components/CustomSelect';
 import React, { useEffect, useState, useMemo } from 'react';
 import { api } from '../api/client';
 import {
@@ -23,12 +24,14 @@ import {
   Filter
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { useAutoDismissNotice } from '../components/useAutoDismissNotice';
 import {
   AdminUserItem,
   ApprovalRequestItem,
   ApprovalStatus,
   BrowserAccessPolicy,
   BrowserItem,
+  MobileAccessPolicy,
   UserRole
 } from '@jingcang/contracts';
 
@@ -42,6 +45,7 @@ export const AdminDashboardPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [cleaning, setCleaning] = useState(false);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  useAutoDismissNotice(notice,setNotice);
 
   // Approval Filter
   const [approvalStatusFilter, setApprovalStatusFilter] = useState<'ALL' | ApprovalStatus>('ALL');
@@ -55,6 +59,7 @@ export const AdminDashboardPage: React.FC = () => {
   const [assignUser, setAssignUser] = useState<AdminUserItem | null>(null);
   const [assignPolicy, setAssignPolicy] = useState<BrowserAccessPolicy>('ALL');
   const [assignAllowedIds, setAssignAllowedIds] = useState<string[]>([]);
+  const [assignMobilePolicy, setAssignMobilePolicy] = useState<MobileAccessPolicy>('ALL');
   const [assignSaving, setAssignSaving] = useState(false);
 
   // Create User Modal
@@ -180,6 +185,7 @@ export const AdminDashboardPage: React.FC = () => {
     setAssignUser(user);
     setAssignPolicy(user.browserAccessPolicy || 'ALL');
     setAssignAllowedIds([...(user.allowedBrowserIds || [])]);
+    setAssignMobilePolicy(user.mobileAccessPolicy || 'ALL');
   };
 
   // Save Permissions
@@ -189,7 +195,8 @@ export const AdminDashboardPage: React.FC = () => {
     try {
       await api.updateUserPermissions(assignUser.id, {
         browserAccessPolicy: assignPolicy,
-        allowedBrowserIds: assignPolicy === 'ALL' ? [] : assignAllowedIds
+        allowedBrowserIds: assignPolicy === 'ALL' ? [] : assignAllowedIds,
+        mobileAccessPolicy: assignMobilePolicy
       });
       setNotice({ type: 'success', message: `已更新用户 ${assignUser.username} 的浏览器使用权限！` });
       setAssignUser(null);
@@ -297,6 +304,8 @@ export const AdminDashboardPage: React.FC = () => {
           <span>{notice.message}</span>
           <button
             onClick={() => setNotice(null)}
+            type="button"
+            aria-label="关闭提示"
             style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer', marginLeft: '8px' }}
           >
             <X size={16} />
@@ -548,6 +557,7 @@ export const AdminDashboardPage: React.FC = () => {
                 <th style={{ padding: '12px 16px' }}>浏览器授权模式</th>
                 <th style={{ padding: '12px 16px' }}>已授权浏览器规格</th>
                 <th style={{ padding: '12px 16px' }}>注册时间</th>
+                <th style={{ padding: '12px 16px' }}>移动设备策略</th>
                 <th style={{ padding: '12px 16px', textAlign: 'right' }}>操作</th>
               </tr>
             </thead>
@@ -643,6 +653,17 @@ export const AdminDashboardPage: React.FC = () => {
                     </td>
                     <td style={{ padding: '12px 16px', color: 'var(--text-subtle, #64748b)' }}>
                       {new Date(u.createdAt).toLocaleDateString()}
+                    </td>
+                    <td style={{ padding: '12px 16px' }}>
+                      <span style={{
+                        fontSize: '11px',
+                        padding: '2px 8px',
+                        borderRadius: '4px',
+                        backgroundColor: (u.mobileAccessPolicy || 'ALL') === 'EMULATOR_ONLY' ? 'rgba(245, 158, 11, 0.15)' : 'rgba(52, 211, 153, 0.12)',
+                        color: (u.mobileAccessPolicy || 'ALL') === 'EMULATOR_ONLY' ? '#f59e0b' : '#34d399'
+                      }}>
+                        {(u.mobileAccessPolicy || 'ALL') === 'EMULATOR_ONLY' ? '🔒 仅模拟器' : '📱 全部设备'}
+                      </span>
                     </td>
                     <td style={{ padding: '12px 16px', textAlign: 'right' }}>
                       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
@@ -999,6 +1020,49 @@ export const AdminDashboardPage: React.FC = () => {
                 </div>
               </div>
 
+              {/* CORE-002：移动设备访问策略（真机权限） */}
+              <div style={{ marginBottom: '20px' }}>
+                <label style={{ display: 'block', fontSize: '13px', fontWeight: 'bold', marginBottom: '10px', color: 'var(--text-main)' }}>
+                  移动设备访问策略（Android 真机池）
+                </label>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div
+                    onClick={() => setAssignMobilePolicy('ALL')}
+                    style={{
+                      border: assignMobilePolicy === 'ALL' ? '2px solid var(--primary-color, #38bdf8)' : '1px solid var(--border-color)',
+                      borderRadius: '8px',
+                      padding: '14px',
+                      cursor: 'pointer',
+                      backgroundColor: assignMobilePolicy === 'ALL' ? 'rgba(56, 189, 248, 0.08)' : 'var(--bg-subtle)'
+                    }}
+                  >
+                    <div style={{ fontWeight: 'bold', color: assignMobilePolicy === 'ALL' ? 'var(--primary-color, #38bdf8)' : 'var(--text-main)', fontSize: '14px' }}>
+                      📱 全部移动设备
+                    </div>
+                    <div style={{ fontSize: '12px', color: 'var(--text-muted, #94a3b8)', marginTop: '4px' }}>
+                      允许调度模拟器与 Android 真机。
+                    </div>
+                  </div>
+                  <div
+                    onClick={() => setAssignMobilePolicy('EMULATOR_ONLY')}
+                    style={{
+                      border: assignMobilePolicy === 'EMULATOR_ONLY' ? '2px solid var(--primary-color, #38bdf8)' : '1px solid var(--border-color)',
+                      borderRadius: '8px',
+                      padding: '14px',
+                      cursor: 'pointer',
+                      backgroundColor: assignMobilePolicy === 'EMULATOR_ONLY' ? 'rgba(56, 189, 248, 0.08)' : 'var(--bg-subtle)'
+                    }}
+                  >
+                    <div style={{ fontWeight: 'bold', color: assignMobilePolicy === 'EMULATOR_ONLY' ? 'var(--primary-color, #38bdf8)' : 'var(--text-main)', fontSize: '14px' }}>
+                      🔒 仅模拟器
+                    </div>
+                    <div style={{ fontSize: '12px', color: 'var(--text-muted, #94a3b8)', marginTop: '4px' }}>
+                      禁止控制 Android 真机，仅可使用模拟器测试。
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               {/* Browser Checkboxes if CUSTOM */}
               {assignPolicy === 'CUSTOM' && (
                 <div>
@@ -1250,7 +1314,7 @@ export const AdminDashboardPage: React.FC = () => {
                 <label style={{ display: 'block', fontSize: '13px', marginBottom: '6px', color: 'var(--text-main)' }}>
                   系统角色
                 </label>
-                <select
+                <CustomSelect
                   value={newRole}
                   onChange={(e) => setNewRole(e.target.value as UserRole)}
                   style={{
@@ -1265,7 +1329,7 @@ export const AdminDashboardPage: React.FC = () => {
                 >
                   <option value="tester">测试员 (Tester) - 适用普通业务人员，受权限与审批管控</option>
                   <option value="admin">管理员 (Admin) - 拥有所有规格访问权与审批管理权</option>
-                </select>
+                </CustomSelect>
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>

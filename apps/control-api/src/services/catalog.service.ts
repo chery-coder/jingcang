@@ -353,7 +353,9 @@ export class CatalogService {
             removedContainerIds.push(dup.container_id);
           }
           try {
-            db.prepare('UPDATE sessions SET browser_id = ? WHERE browser_id = ?').run(keep.id, dup.id);
+            // CORE-007 回归修复：sessions 表的浏览器目录引用列为 browser_catalog_id，
+            // 旧语句误用 browser_id 导致历史会话引用无法迁移、删除目录项时被外键阻断。
+            db.prepare('UPDATE sessions SET browser_catalog_id = ? WHERE browser_catalog_id = ?').run(keep.id, dup.id);
           } catch {}
           try {
             db.prepare('UPDATE browser_install_jobs SET browser_id = ? WHERE browser_id = ?').run(keep.id, dup.id);

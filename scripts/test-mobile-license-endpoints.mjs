@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import path from 'node:path';
+import {homedir} from 'node:os';
+const base='http://127.0.0.1:28088';
+const config=await readFile('D:/codex/jingcang/.env','utf8');
+const password=/^JINGCANG_ADMIN_INITIAL_PASSWORD=(.+)$/m.exec(config)?.[1]?.trim();
+assert.ok(password,'Developer login missing');
+const target=base+'/api/v1/mobile/system-images/licenses';
+async function req(url,method='GET',body,cookie){
+ const response=await fetch(url,{method,headers:{'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(130000)});
+ return {status:response.status,body:await response.json()};
+}
+const anon=await req(target);
+assert.equal(anon.status,401);
+const anonAccept=await req(target+'/accept','POST',{acceptedTerms:true});
+assert.equal(anonAccept.status,401);
+console.log('SDK_LICENSE_AUTH_REQUIRED=PASS');
+const login=await fetch(base+'/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'admin',password})});
+assert.equal(login.status,200);
+const cookie=login.headers.getSetCookie().map(x=>x.split(';')[0]).join('; ');
+const withoutConsent=await req(target+'/accept','POST',{},cookie);
+assert.equal(withoutConsent.status,400);
+const negativeConsent=await req(target+'/accept','POST',{acceptedTerms:false},cookie);
+assert.equal(negativeConsent.status,400);
+console.log('SDK_LICENSE_EXPLICIT_CONSENT_REQUIRED=PASS');
+const licenseFile=path.join(homedir(),'AppData','Local','Android','Sdk','licenses','android-sdk-license');
+const before=await readFile(licenseFile,'utf8');
+const checked=await req(target,'GET',undefined,cookie);
+assert.equal(checked.status,200,'SDK License read-only check');
+assert.equal(checked.body.data?.licenses?.status,'required');
+assert.ok(checked.body.data?.licenses?.pending>0);
+assert.ok(checked.body.data?.licenses?.total>=checked.body.data?.licenses?.pending);
+assert.equal(await readFile(licenseFile,'utf8'),before,'Checking must not modify stored licenses');
+console.log('SDK_LICENSE_STATUS_CHECK=PASS '+JSON.stringify(checked.body.data.licenses));
+console.log('SDK_LICENSE_NONDESTRUCTIVE_CHECK=PASS');

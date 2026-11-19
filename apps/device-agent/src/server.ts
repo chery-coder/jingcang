@@ -113,7 +113,14 @@ export function createAgentServer(provider: AndroidProvider, opts: { token?: str
     }
   });
 
-  server.post('/devices/:id/install', { bodyLimit: 16 * 1024 * 1024 }, async (req, reply) => {
+  server.get('/devices/:id/browsers', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    if (!provider.inspectBrowsers) return reply.code(501).send({ success: false, error: { code: 'BROWSER_DISCOVERY_UNSUPPORTED' } });
+    try { return await provider.inspectBrowsers(id); }
+    catch (e: any) { return reply503(reply, e); }
+  });
+
+  server.post('/devices/:id/install', { bodyLimit: 140 * 1024 * 1024 }, async (req, reply) => {
     const { id } = req.params as { id: string };
     const base64 = (req.body as any)?.base64;
     if (typeof base64 !== 'string') return reply.code(400).send({ success: false, error: { code: 'INVALID_APK' } });

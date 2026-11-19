@@ -10,4 +10,10 @@ $env:JINGCANG_ANDROID_AGENT_PORT = '19879'
 if (-not $env:JINGCANG_ANDROID_AGENT_PUBLIC_URL) {
   $env:JINGCANG_ANDROID_AGENT_PUBLIC_URL = 'http://host.docker.internal:19879'
 }
+# Android SDK cmdline-tools 必须要求 Java 17+。若检测到 Android Studio 自带的 JBR，优先采用
+$studioJbr = 'C:\Program Files\Android\Android Studio\jbr'
+if (-not $env:JINGCANG_JAVA_HOME -and (Test-Path "$studioJbr\bin\java.exe")) {
+  $env:JAVA_HOME = $studioJbr
+}
 node (Join-Path $PSScriptRoot 'android-poc-agent.mjs')
+

@@ -1,3 +1,4 @@
+import { CustomSelect } from '../components/CustomSelect';
 import React, { useState, useMemo, useEffect } from 'react';
 import { BrowserItem, CreateSessionRequest } from '@jingcang/contracts';
 import { Play, AlertCircle, Sparkles, Sliders, Monitor } from 'lucide-react';
@@ -224,7 +225,7 @@ export const SessionCreateModal: React.FC<SessionCreateModalProps> = ({
                   {width} × {height}
                 </span>
               </div>
-              <select
+              <CustomSelect
                 value={selectedResolutionKey}
                 onChange={(e) => handleResolutionSelect(e.target.value)}
               >
@@ -252,14 +253,14 @@ export const SessionCreateModal: React.FC<SessionCreateModalProps> = ({
                 <optgroup label="⚙️ 高级自定义">
                   <option value="custom">自定义分辨率 (手动指定宽高)...</option>
                 </optgroup>
-              </select>
+              </CustomSelect>
             </div>
 
             <div>
               <label style={{ display: 'block', fontSize: '13px', color: 'var(--text-muted)', marginBottom: '4px' }}>
                 会话时长 (分钟)
               </label>
-              <select
+              <CustomSelect
                 value={durationMinutes}
                 onChange={(e) => setDurationMinutes(Number(e.target.value))}
               >
@@ -267,7 +268,7 @@ export const SessionCreateModal: React.FC<SessionCreateModalProps> = ({
                 <option value={30}>30 分钟</option>
                 <option value={60}>60 分钟 (默认)</option>
                 <option value={120}>120 分钟 (最长)</option>
-              </select>
+              </CustomSelect>
             </div>
           </div>
 

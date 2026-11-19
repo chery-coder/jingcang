@@ -18,6 +18,18 @@ function freshDb(): DatabaseSync {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON;');
   runMigrations(db);
+  // audit_events 属于基线 Schema（db/index.ts），内存库需手工补齐供审计断言
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS audit_events (
+      id TEXT PRIMARY KEY,
+      event_type TEXT NOT NULL,
+      user_id TEXT,
+      session_id TEXT,
+      details_json TEXT,
+      ip TEXT,
+      created_at TEXT NOT NULL
+    );
+  `);
   return db;
 }
 
@@ -56,6 +68,13 @@ test('失联确认后回收活动租约并标记 OFFLINE（安全释放）', asy
   // DeviceRegistry 侧标记 OFFLINE
   const node = db.prepare('SELECT status FROM device_nodes WHERE node_id = ?').get('node-A') as any;
   assert.strictEqual(node.status, 'OFFLINE');
+
+  // CORE-006 审计：节点确认失联 + 会话安全释放均有审计记录
+  const lostNodeAudit = db.prepare("SELECT details_json FROM audit_events WHERE event_type='MOBILE_NODE_CONFIRMED_LOST' AND details_json LIKE '%node-A%'").get() as any;
+  assert.ok(lostNodeAudit, '应记录节点失联审计事件');
+  const sessionAudit = db.prepare("SELECT user_id, session_id FROM audit_events WHERE event_type='MOBILE_SESSION_LOST_NODE_OFFLINE' AND session_id = ?").get(id) as any;
+  assert.ok(sessionAudit, '应记录失联会话安全释放审计事件');
+  assert.strictEqual(sessionAudit.user_id, 'u1');
 });
 
 test('探测可达的候选节点不会被误杀（恢复确认保护）', async () => {

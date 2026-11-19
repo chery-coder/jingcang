@@ -156,6 +156,10 @@ function initSchema(db: DatabaseSync) {
   if (!userColumns.some((column) => column.name === 'browser_access_policy')) {
     db.exec("ALTER TABLE users ADD COLUMN browser_access_policy TEXT NOT NULL DEFAULT 'ALL';");
   }
+  if (!userColumns.some((column) => column.name === 'mobile_access_policy')) {
+    // CORE-002：移动设备访问策略（ALL / EMULATOR_ONLY），默认全部允许保持兼容
+    db.exec("ALTER TABLE users ADD COLUMN mobile_access_policy TEXT NOT NULL DEFAULT 'ALL';");
+  }
 
   const sessionColumns = db.prepare('PRAGMA table_info(sessions)').all() as Array<{ name: string }>;
   if (!sessionColumns.some((column) => column.name === 'last_activity_at')) {

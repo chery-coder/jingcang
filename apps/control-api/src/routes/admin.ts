@@ -182,7 +182,8 @@ export function registerAdminRoutes(
         id,
         parsed.data.browserAccessPolicy,
         parsed.data.allowedBrowserIds,
-        request.ip || '127.0.0.1'
+        request.ip || '127.0.0.1',
+        parsed.data.mobileAccessPolicy
       );
       return { success: true };
     } catch (err: any) {

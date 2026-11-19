@@ -82,12 +82,21 @@ export type BrowserItem = z.infer<typeof BrowserItemSchema>;
 export const BROWSER_ACCESS_POLICIES = ['ALL', 'CUSTOM'] as const;
 export type BrowserAccessPolicy = (typeof BROWSER_ACCESS_POLICIES)[number];
 
+/**
+ * 移动设备访问策略（CORE-002）：
+ * - ALL：允许调度全部移动设备（模拟器 + Android 真机）；
+ * - EMULATOR_ONLY：仅允许模拟器，禁止越权控制真机。
+ */
+export const MOBILE_ACCESS_POLICIES = ['ALL', 'EMULATOR_ONLY'] as const;
+export type MobileAccessPolicy = (typeof MOBILE_ACCESS_POLICIES)[number];
+
 export interface AdminUserItem {
   id: string;
   username: string;
   role: UserRole;
   enabled: boolean;
   browserAccessPolicy: BrowserAccessPolicy;
+  mobileAccessPolicy: MobileAccessPolicy;
   allowedBrowserIds: string[];
   createdAt: string;
   updatedAt: string;
@@ -102,7 +111,9 @@ export type CreateUserRequest = z.infer<typeof CreateUserRequestSchema>;
 
 export const UpdateUserPermissionsSchema = z.object({
   browserAccessPolicy: z.enum(BROWSER_ACCESS_POLICIES),
-  allowedBrowserIds: z.array(z.string()).default([])
+  allowedBrowserIds: z.array(z.string()).default([]),
+  /** 移动设备访问策略：缺省表示不变更现有策略 */
+  mobileAccessPolicy: z.enum(MOBILE_ACCESS_POLICIES).optional()
 });
 export type UpdateUserPermissionsRequest = z.infer<typeof UpdateUserPermissionsSchema>;
 

@@ -111,7 +111,8 @@ export function registerDeviceRoutes(
       managedCount: hb.managedEmulatorCount,
       version: process.env.JINGCANG_AGENT_VERSION
     });
-    if (hb.devices.length) {
+    // Empty inventory is authoritative: remove devices that vanished from a live node.
+    if (Array.isArray(hb.devices)) {
       registry.upsertDevices(
         id,
         hb.devices.map((d) => ({
@@ -130,7 +131,7 @@ export function registerDeviceRoutes(
       ON CONFLICT(node_id) DO UPDATE SET platform=excluded.platform, started_at=excluded.started_at,
         last_seen_at=excluded.last_seen_at, uptime_seconds=excluded.uptime_seconds, managed_count=excluded.managed_count`)
       .run(id, hb.platform, startedAt, now, hb.uptimeSeconds, hb.managedEmulatorCount);
-    if (hb.devices.length) {
+    if (Array.isArray(hb.devices)) {
       db.exec('BEGIN IMMEDIATE');
       try {
         db.prepare('DELETE FROM mobile_node_devices WHERE node_id = ?').run(id);

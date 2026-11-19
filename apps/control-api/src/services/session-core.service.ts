@@ -184,22 +184,30 @@ export class SessionCoreService {
    * offlineNodes 为判定为离线的 nodeId 集合。
    */
   recoverLostLeases(offlineNodes: Set<string>): number {
+    return this.recoverLostLeasesDetailed(offlineNodes).count;
+  }
+
+  /**
+   * 同 recoverLostLeases，但返回被回收会话的明细（id / user_id），
+   * 供审计（CORE-006）逐条记录，不改变任何行为。
+   */
+  recoverLostLeasesDetailed(offlineNodes: Set<string>): { count: number; sessions: Array<{ id: string; userId: string; nodeId: string; deviceId: string }> } {
     const rows = this.db
-      .prepare(`SELECT s.id, s.node_id FROM mobile_sessions s
+      .prepare(`SELECT s.id, s.node_id, s.device_id, s.user_id FROM mobile_sessions s
         JOIN device_leases l ON l.session_id = s.id
         WHERE s.status IN ('READY','BOOTING','ALLOCATING') AND l.released_at IS NULL`)
-      .all() as Array<{ id: string; node_id: string }>;
-    let recovered = 0;
+      .all() as Array<{ id: string; node_id: string; device_id: string; user_id: string }>;
+    const sessions: Array<{ id: string; userId: string; nodeId: string; deviceId: string }> = [];
     for (const r of rows) {
       if (offlineNodes.has(r.node_id)) {
         this.db
-          .prepare("UPDATE mobile_sessions SET status = 'LOST', ended_at = ? WHERE id = ?")
+          .prepare("UPDATE mobile_sessions SET status = 'LOST', failure_code = 'NODE_OFFLINE', failure_message = '节点失联确认，会话已安全释放', ended_at = ? WHERE id = ?")
           .run(new Date().toISOString(), r.id);
         this.releaseLease(r.id);
-        recovered++;
+        sessions.push({ id: r.id, userId: r.user_id, nodeId: r.node_id, deviceId: r.device_id });
       }
     }
-    return recovered;
+    return { count: sessions.length, sessions };
   }
 
   /** 释放会话对应的活动租约。 */

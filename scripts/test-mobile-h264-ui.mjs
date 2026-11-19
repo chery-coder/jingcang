@@ -52,8 +52,12 @@ try{
   sessionId=(await created.json()).data.id;createdHere=true;
  }
  await evalJs("location.assign('/mobile')");
- let selected=false,decoded=false,last='none',selectedAt=0;
+ let selected=false,decoded=false,last='none',selectedAt=0,sessionTabOpened=false;
  for(let i=0;i<70;i++){
+  if(!sessionTabOpened){
+   sessionTabOpened=await evalJs("(()=>{const item=[...document.querySelectorAll('button')].find(b=>b.textContent?.includes('会话管理'));if(!item)return false;item.click();return true})()");
+   if(sessionTabOpened)console.log('H264_UI_SESSIONS_TAB_OPEN=PASS');
+  }
   const state=await evalJs("JSON.stringify({title:document.querySelector('h1')?.textContent,buttons:[...document.querySelectorAll('button')].filter(b=>b.textContent?.includes('连接画面')).length,canvas:(()=>{const c=document.querySelector('canvas[aria-label=\"Android H.264 视频画面\"]');return c?{width:c.width,height:c.height}:null})(),text:document.querySelector('[role=alert]')?.textContent})");
   try{
    const value=JSON.parse(state);last=state;
@@ -66,6 +70,14 @@ try{
   await sleep(350);
  }
  if(!decoded)throw Error('Canvas did not render H264 frame: '+last);
+ const holdSeconds=Number(process.env.JINGCANG_H264_UI_HOLD_SECONDS||0);
+ if(holdSeconds>0){
+  await sleep(Math.min(85000,Math.max(0,holdSeconds*1000)));
+  const snapshot=JSON.parse(await evalJs("JSON.stringify({selectedMode:document.querySelector('.mobile-control-toolbar .mobile-tool-btn.active')?.textContent,canvas:(()=>{const e=document.querySelector('canvas[aria-label=\"Android H.264 视频画面\"]');return e?{width:e.width,height:e.height}:null})(),mjpeg:Boolean(document.querySelector('.mobile-video-stage img.mobile-touch-surface')),issue:document.querySelector('.mobile-h264-reconnect')?.textContent||null})"));
+  console.log('H264_SUSTAINED_UI='+JSON.stringify(snapshot));
+  if(!snapshot.selectedMode?.includes('H.264')||snapshot.mjpeg)throw Error('Unexpected H264 to MJPEG switch');
+  console.log('H264_MODE_STABLE=PASS SECONDS='+holdSeconds);
+ }
 }finally{
  ws?.close();
  await exec('taskkill',['/PID',String(chrome.pid),'/T','/F'],{windowsHide:true}).catch(()=>{});

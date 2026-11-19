@@ -298,6 +298,38 @@ const MIGRATIONS: Migration[] = [
         /* 列不存在时忽略 */
       }
     }
+  },
+  {
+    id: 4,
+    name: 'mobile-session-artifacts',
+    up: (db) => {
+      // CORE-005：移动会话产物（截图等）归档表。
+      // 与桌面 artifacts 表分离：桌面 artifacts 有 sessions 外键，移动会话 id 不在 sessions 表中。
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS mobile_session_artifacts (
+          id TEXT PRIMARY KEY,
+          session_id TEXT NOT NULL,
+          node_id TEXT NOT NULL,
+          device_id TEXT NOT NULL,
+          type TEXT NOT NULL,
+          relative_path TEXT NOT NULL,
+          size_bytes INTEGER NOT NULL,
+          sha256 TEXT,
+          user_id TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          expires_at TEXT
+        );
+      `);
+      db.exec(`CREATE INDEX IF NOT EXISTS idx_mobile_artifacts_session
+        ON mobile_session_artifacts(session_id, created_at DESC);`);
+      db.exec(`CREATE INDEX IF NOT EXISTS idx_mobile_artifacts_created
+        ON mobile_session_artifacts(created_at);`);
+    },
+    down: (db) => {
+      db.exec('DROP INDEX IF EXISTS idx_mobile_artifacts_created');
+      db.exec('DROP INDEX IF EXISTS idx_mobile_artifacts_session');
+      db.exec('DROP TABLE IF EXISTS mobile_session_artifacts');
+    }
   }
 ];
 

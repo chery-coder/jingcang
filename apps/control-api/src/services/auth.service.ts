@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { Config } from '../config.js';
 import { getDb } from '../db/index.js';
 import { hashPassword, verifyPassword, generateToken, verifyToken } from '../utils/crypto.js';
-import { AdminUserItem, BrowserAccessPolicy, UserRole } from '@jingcang/contracts';
+import { AdminUserItem, BrowserAccessPolicy, MobileAccessPolicy, UserRole } from '@jingcang/contracts';
 
 export interface UserRow {
   id: string;
@@ -92,7 +92,7 @@ export class AuthService {
   public listUsers(): AdminUserItem[] {
     const db = getDb(this.config);
     const users = db.prepare(`
-      SELECT id, username, role, enabled, browser_access_policy, created_at, updated_at
+      SELECT id, username, role, enabled, browser_access_policy, mobile_access_policy, created_at, updated_at
       FROM users
       ORDER BY created_at ASC
     `).all() as Array<{
@@ -101,6 +101,7 @@ export class AuthService {
       role: UserRole;
       enabled: number;
       browser_access_policy?: BrowserAccessPolicy;
+      mobile_access_policy?: MobileAccessPolicy;
       created_at: string;
       updated_at: string;
     }>;
@@ -122,6 +123,7 @@ export class AuthService {
       role: u.role,
       enabled: Boolean(u.enabled),
       browserAccessPolicy: (u.browser_access_policy as BrowserAccessPolicy) || 'ALL',
+      mobileAccessPolicy: (u.mobile_access_policy as MobileAccessPolicy) || 'ALL',
       allowedBrowserIds: permsByUser.get(u.id) || [],
       createdAt: u.created_at,
       updatedAt: u.updated_at
@@ -152,6 +154,7 @@ export class AuthService {
       role,
       enabled: true,
       browserAccessPolicy: 'ALL',
+      mobileAccessPolicy: 'ALL',
       allowedBrowserIds: [],
       createdAt: now,
       updatedAt: now
@@ -241,15 +244,19 @@ export class AuthService {
     userId: string,
     policy: BrowserAccessPolicy,
     allowedBrowserIds: string[],
-    ip: string = '127.0.0.1'
+    ip: string = '127.0.0.1',
+    mobileAccessPolicy?: MobileAccessPolicy
   ): void {
     const db = getDb(this.config);
-    const user = db.prepare('SELECT id, username FROM users WHERE id = ?').get(userId) as UserRow | undefined;
+    const user = db.prepare('SELECT id, username, mobile_access_policy FROM users WHERE id = ?').get(userId) as (UserRow & { mobile_access_policy?: MobileAccessPolicy }) | undefined;
     if (!user) {
       throw new Error('用户不存在');
     }
 
     const now = new Date().toISOString();
+    if (mobileAccessPolicy) {
+      db.prepare('UPDATE users SET mobile_access_policy = ?, updated_at = ? WHERE id = ?').run(mobileAccessPolicy, now, userId);
+    }
     db.prepare('UPDATE users SET browser_access_policy = ?, updated_at = ? WHERE id = ?').run(policy, now, userId);
 
     db.prepare('DELETE FROM user_browser_permissions WHERE user_id = ?').run(userId);
@@ -264,8 +271,36 @@ export class AuthService {
     this.logAudit('USER_PERMISSIONS_UPDATED', userId, null, {
       username: user.username,
       policy,
-      allowedBrowserIds
+      allowedBrowserIds,
+      ...(mobileAccessPolicy ? { mobileAccessPolicy } : {})
     }, ip);
+  }
+
+  /**
+   * CORE-002：移动设备访问策略校验。
+   * EMULATOR_ONLY 用户禁止调度 Android 真机（android-real），避免普通用户越权控制真机；
+   * 管理员始终允许。
+   */
+  public checkMobileDeviceAccess(userId: string, deviceKind: string): { permitted: boolean; reason?: string } {
+    const db = getDb(this.config);
+    const user = db.prepare('SELECT id, role, enabled, mobile_access_policy FROM users WHERE id = ?').get(userId) as {
+      id: string;
+      role: UserRole;
+      enabled: number;
+      mobile_access_policy?: MobileAccessPolicy;
+    } | undefined;
+
+    if (!user || !user.enabled) {
+      return { permitted: false, reason: '用户不存在或已被停用' };
+    }
+    if (user.role === 'admin') {
+      return { permitted: true };
+    }
+    const policy = user.mobile_access_policy || 'ALL';
+    if (policy === 'EMULATOR_ONLY' && deviceKind === 'android-real') {
+      return { permitted: false, reason: '当前用户策略仅允许使用模拟器，禁止控制 Android 真机' };
+    }
+    return { permitted: true };
   }
 
   public async changePassword(userId: string, oldPwd: string, newPwd: string, ip: string = '127.0.0.1'): Promise<boolean> {

@@ -1,0 +1,43 @@
+
+.mobile-sdk-panel{display:flex;flex-direction:column;gap:14px}
+.mobile-sdk-caption{font-size:12px;font-weight:700;color:var(--text-muted);margin-bottom:8px}
+.mobile-sdk-versions{display:flex;align-items:stretch;gap:8px;overflow-x:auto;padding:4px 2px 8px;max-width:100%;scrollbar-width:thin}
+.mobile-sdk-chip{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex-shrink:0;border:1px solid var(--border-color);border-radius:9px;padding:10px 14px;background:var(--bg-subtle);color:var(--text-main);font-weight:600;font-size:13px;min-height:42px}
+.mobile-sdk-chip:hover{border-color:var(--primary-color)}
+.mobile-sdk-chip.active{border-color:var(--primary-color);background:var(--primary-light-bg);color:var(--primary-color)}
+.mobile-sdk-chip small{font-size:11px;opacity:.75}
+.mobile-sdk-choices{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.mobile-sdk-options{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mobile-sdk-selection{display:flex;justify-content:space-between;gap:14px;align-items:center;border:1px solid var(--border-color);border-radius:10px;padding:15px;background:var(--bg-subtle)}
+.mobile-sdk-selection>div{display:flex;flex-direction:column;gap:7px;min-width:0}
+.mobile-sdk-selection strong{font-size:14px}
+.mobile-sdk-selection code{font-size:11px;color:var(--text-muted);overflow-wrap:anywhere}
+.mobile-sdk-state{display:inline-flex;align-items:center;gap:6px;flex-shrink:0;color:var(--text-muted);font-size:12px}
+.mobile-sdk-state.ready{color:var(--btn-enable-text)}
+.mobile-sdk-progress{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px;color:var(--text-muted)}
+.mobile-sdk-track{width:100%;height:6px;border-radius:10px;background:var(--border-color);overflow:hidden}
+.mobile-sdk-track span{display:block;height:100%;border-radius:10px;background:var(--primary-color);transition:width .25s}
+.mobile-sdk-warning{color:var(--btn-disable-text);font-size:13px;display:flex;align-items:center;gap:7px}
+.mobile-sdk-success{color:var(--btn-enable-text);font-size:13px}
+.mobile-sdk-actions{display:flex;gap:10px;flex-wrap:wrap}
+@media(max-width:760px){.mobile-sdk-choices{grid-template-columns:1fr}.mobile-sdk-selection{align-items:flex-start;flex-direction:column}}
+
+.mobile-sdk-panel .mobile-sdk-refresh{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;line-height:1.25;flex-shrink:0}
+.mobile-sdk-panel .mobile-sdk-refresh svg{display:block;flex-shrink:0}
+
+.mobile-sdk-background-download{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 12px;border:1px solid var(--border-color);border-radius:9px;background:var(--bg-subtle);font-size:12px;color:var(--text-muted)}
+.mobile-sdk-background-download>span{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0;overflow-wrap:anywhere}
+.mobile-sdk-background-download svg{flex-shrink:0}
+.mobile-sdk-background-download .btn-secondary{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;flex-shrink:0;padding:6px 10px;font-size:12px}
+
+.mobile-sdk-license-panel{display:flex;flex-direction:column;gap:10px;margin-top:12px;padding:12px 14px;border:1px solid var(--border-color);border-radius:9px;background:var(--bg-subtle)}
+.mobile-sdk-license-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.mobile-sdk-license-head strong{font-size:13px;color:var(--text-main)}
+.mobile-sdk-license-head p{margin:5px 0 0;font-size:12px;color:var(--text-muted)}
+.mobile-sdk-license-head .btn-secondary,.mobile-sdk-license-approval .btn-secondary{display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:12px;white-space:nowrap}
+.mobile-sdk-license-needed{font-size:12px;color:var(--text-main);margin:0}
+.mobile-sdk-license-ok{font-size:12px;color:var(--primary-color);margin:0}
+.mobile-sdk-license-approval{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.mobile-sdk-license-approval p{font-size:12px;color:var(--text-muted);line-height:1.65;margin:0}
+.mobile-sdk-license-approval label{display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:1.6;cursor:pointer}
+.mobile-sdk-license-approval label input{width:15px;height:15px;flex-shrink:0;margin-top:2px}

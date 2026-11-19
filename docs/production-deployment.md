@@ -1,4 +1,4 @@
-# 镜舱（JingCang）生产化部署流程
+﻿# 镜舱（JingCang）生产化部署流程
 
 > 本文档用于正式环境构建、部署、升级和回滚。开发环境请继续使用 `docs/deployment.md`。
 
@@ -34,7 +34,7 @@
 ## 3. 获取代码并确认版本
 
 ```powershell
-git clone https://github.com/programmerguohuajing/jingcang.git
+git clone https://github.com/CheryMark/jingcang.git
 cd jingcang
 git checkout main
 git pull --ff-only
@@ -127,7 +127,7 @@ jingcang/browser-bundle:1.2.1
 
 ```powershell
 .\scripts\build-production.ps1 `
-  -ImageRepository ghcr.io/programmerguohuajing/jingcang `
+  -ImageRepository ghcr.io/CheryMark/jingcang `
   -Tag 1.2.1 `
   -TagLatest
 ```
@@ -311,8 +311,8 @@ jingcang/control-api:1.2.1
 
 ```powershell
 docker login ghcr.io
-docker tag jingcang/control-api:1.2.1 ghcr.io/programmerguohuajing/jingcang:1.2.1
-docker push ghcr.io/programmerguohuajing/jingcang:1.2.1
+docker tag jingcang/control-api:1.2.1 ghcr.io/CheryMark/jingcang:1.2.1
+docker push ghcr.io/CheryMark/jingcang:1.2.1
 ```
 
 正式环境建议使用不可变版本号或 digest，不要仅依赖 `latest`。

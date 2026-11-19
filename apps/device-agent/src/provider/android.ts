@@ -31,6 +31,7 @@ export interface ProfileInfo {
 export interface AndroidProvider {
   readonly platform: 'android';
   listDevices(): Promise<DeviceInventory[]>;
+  inspectBrowsers?(deviceId: string): Promise<{ manufacturer: string; model: string; osVersion: string; browsers: Array<{ packageName: string; name: string }>; source: string }>;
   getCapabilities(): Promise<Record<string, any>>;
   listSystemImages(): Promise<{ images: Array<{ name: string; version: string; arch: string }> }>;
   listProfiles(): Promise<ProfileInfo[]>;
@@ -204,7 +205,7 @@ export class EmulatorProvider implements AndroidProvider {
     const apkPath = path.join(os.tmpdir(), `jc-install-${Date.now()}.apk`);
     fs.writeFileSync(apkPath, Buffer.from(base64, 'base64'));
     try {
-      const { stdout } = runAdb(['-s', deviceId, 'install', '-r', apkPath], 120000);
+      const { stdout } = runAdb(['-s', deviceId, 'install', '-r', apkPath], 180000);
       const m = stdout.match(/package:(\S+)/);
       const pkg = m ? m[1] : 'unknown';
       return { packageName: pkg };

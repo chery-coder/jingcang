@@ -1,39 +1,72 @@
 import {useEffect,useRef} from 'react';
+import {useMobileTouch,type TouchCommand} from './useMobileTouch';
 
-type Props={sessionId:string;onFailure:()=>void;onEnded:()=>void;onGesture:(x1:number,y1:number,x2:number,y2:number,duration:number)=>void};
+type Props={sessionId:string;onFailure:(reason:string)=>void;onEnded:()=>void;onPlaying?:()=>void;onCommand:TouchCommand};
 
-export function H264Canvas({sessionId,onFailure,onEnded,onGesture}:Props){
+export function H264Canvas({sessionId,onFailure,onEnded,onPlaying,onCommand}:Props){
  const canvas=useRef<HTMLCanvasElement>(null);
  const failureRef=useRef(onFailure);
  failureRef.current=onFailure;
  const endedRef=useRef(onEnded);
  endedRef.current=onEnded;
- const pointer=useRef<{x:number;y:number;t:number}|null>(null);
+ const playingRef=useRef(onPlaying);
+ playingRef.current=onPlaying;
+ const touch=useMobileTouch(onCommand);
  useEffect(()=>{
   const abort=new AbortController();
   let decoder:VideoDecoder|null=null;
   let idleTimer:ReturnType<typeof setTimeout>|undefined;
   let watchdog:ReturnType<typeof setTimeout>|undefined;
   let failed=false;
-  const fail=()=>{if(!abort.signal.aborted&&!failed){failed=true;failureRef.current();}};
+  let rendered=false;
+  let drawingFrame:VideoFrame|null=null;
+  let animationFrame=0;
+  let context:CanvasRenderingContext2D|null=null;
+  const fail=(reason='H.264 视频流中断')=>{
+   if(!abort.signal.aborted&&!failed){
+    failed=true;
+    abort.abort(); // Release the upstream encoder before attempting a reconnect.
+    failureRef.current(reason);
+   }
+  };
   void (async()=>{
-   if(typeof VideoDecoder==='undefined')return fail();
-   watchdog=setTimeout(fail,12000);
+   if(typeof VideoDecoder==='undefined')return fail('浏览器不支持 WebCodecs 视频解码');
+   watchdog=setTimeout(()=>fail('H.264 首帧等待超时（18 秒）'),18000);
    decoder=new VideoDecoder({
     output:frame=>{
-     const el=canvas.current;
-     if(el){
-      if(el.width!==frame.displayWidth)el.width=frame.displayWidth;
-      if(el.height!==frame.displayHeight)el.height=frame.displayHeight;
-      el.getContext('2d')?.drawImage(frame,0,0,el.width,el.height);
-     }
-     frame.close();
-     if(watchdog)clearTimeout(watchdog);
+     // Decode every reference frame, but only paint the newest available frame.
+     // Rendering every 1080x1920 frame on the main thread can lag far behind input.
+     if(abort.signal.aborted||failed){frame.close();return;}
+     if(drawingFrame)drawingFrame.close();
+     drawingFrame=frame;
+     if(animationFrame)return;
+     animationFrame=requestAnimationFrame(()=>{
+      animationFrame=0;
+      const current=drawingFrame;
+      drawingFrame=null;
+      if(!current)return;
+      try{
+       if(abort.signal.aborted||failed)return;
+       const el=canvas.current;
+       if(el){
+        if(el.width!==current.displayWidth)el.width=current.displayWidth;
+        if(el.height!==current.displayHeight)el.height=current.displayHeight;
+        context ||= el.getContext('2d',{alpha:false,desynchronized:true});
+        context?.drawImage(current,0,0,el.width,el.height);
+       }
+       if(watchdog)clearTimeout(watchdog);
+       if(!rendered){rendered=true;playingRef.current?.();}
+      }finally{current.close();}
+     });
     },
-    error:fail
+    error:error=>fail('H.264 解码失败：'+String(error?.message||error))
    });
    const response=await fetch('/api/v1/mobile/sessions/'+encodeURIComponent(sessionId)+'/h264',{signal:abort.signal});
-   if(!response.ok||!response.body)return fail();
+   if(!response.ok){
+    const body=await response.json().catch(()=>null);
+    return fail('H.264 视频接口返回 '+response.status+'（'+(body?.error?.code||'VIDEO_UNAVAILABLE')+'）');
+   }
+   if(!response.body)return fail('H.264 视频接口未返回数据流');
    const reader=response.body.getReader();
    let bytes=new Uint8Array(0);
    let sps:Uint8Array|null=null,pps:Uint8Array|null=null,pts=0,submitted=0;
@@ -52,7 +85,7 @@ export function H264Canvas({sessionId,onFailure,onEnded,onGesture}:Props){
      sps=prefix(nal);
      if(nal.length>=4&&decoder?.state==='unconfigured'){
       const codec='avc1.'+Array.from(nal.subarray(1,4),v=>v.toString(16).padStart(2,'0')).join('').toUpperCase();
-      try{decoder.configure({codec,optimizeForLatency:true} as VideoDecoderConfig);}catch{fail();}
+      try{decoder.configure({codec,optimizeForLatency:true} as VideoDecoderConfig);}catch(error){fail('视频解码器配置失败：'+String(error));}
      }
     }else if(type===8)pps=prefix(nal);
     else if((type===1||type===5)&&decoder?.state==='configured'){
@@ -63,20 +96,22 @@ export function H264Canvas({sessionId,onFailure,onEnded,onGesture}:Props){
      try{
       if(decoder.decodeQueueSize<8){decoder.decode(new EncodedVideoChunk({type:key?'key':'delta',timestamp:pts,data:result}));submitted++;}
       pts+=33333;
-     }catch{fail();}
+     }catch(error){fail('视频帧提交失败：'+String(error));}
     }
    };
    const flushLastNal=()=>{
     if(abort.signal.aborted||!bytes.length)return;
     const size=startCode(bytes,0);
     if(size&&bytes.length>size+1){emit(bytes.slice(size));bytes=new Uint8Array(0);}
-    if(submitted>0&&decoder?.state==='configured')void decoder.flush().catch(fail);
+    // Do NOT call VideoDecoder.flush() on idle: WebCodecs requires a new keyframe
+    // after flush, while screenrecord can next produce only a delta frame.
+    // The low-latency decoder will present frames without resetting reference state.
    };
    while(!abort.signal.aborted&&!failed){
     const next=await reader.read();
     if(next.done)break;
     if(idleTimer)clearTimeout(idleTimer);
-    if(bytes.length+next.value.length>2*1024*1024)return fail();
+    if(bytes.length+next.value.length>2*1024*1024)return fail('视频数据缓冲超过安全上限');
     const merged=new Uint8Array(bytes.length+next.value.length);
     merged.set(bytes);merged.set(next.value,bytes.length);bytes=merged;
     let start=-1,offset=0;
@@ -89,30 +124,22 @@ export function H264Canvas({sessionId,onFailure,onEnded,onGesture}:Props){
     if(offset)bytes=bytes.slice(offset);
     // A static Android screen can produce one keyframe with no subsequent NAL.
     // Submit the final access unit after an idle period instead of waiting forever.
-    idleTimer=setTimeout(flushLastNal,700);
+    // Input feedback should not wait 700ms for a quiet stream's final NAL.
+    idleTimer=setTimeout(flushLastNal,140);
    }
    if(!abort.signal.aborted){
     flushLastNal();
-    if(submitted>0)endedRef.current();else fail();
+    if(submitted>0)endedRef.current();else fail('视频流已结束，但尚未收到可解码画面');
    }
-  })().catch(fail);
+  })().catch(error=>{if(!abort.signal.aborted)fail('视频连接异常：'+String(error?.message||error));});
   return ()=>{
    abort.abort();
    if(idleTimer)clearTimeout(idleTimer);
    if(watchdog)clearTimeout(watchdog);
+   if(animationFrame)cancelAnimationFrame(animationFrame);
+   if(drawingFrame){drawingFrame.close();drawingFrame=null;}
    try{decoder?.close()}catch{/* already closed */}
   };
  },[sessionId]);
- return <canvas ref={canvas} style={{display:'block',maxWidth:'100%',maxHeight:650,margin:'auto',cursor:'crosshair',touchAction:'none'}}
- onPointerDown={e=>{
-  const b=e.currentTarget.getBoundingClientRect();
-  pointer.current={x:Math.round((e.clientX-b.left)/b.width*e.currentTarget.width),y:Math.round((e.clientY-b.top)/b.height*e.currentTarget.height),t:Date.now()};
-  e.currentTarget.setPointerCapture(e.pointerId);
- }}
- onPointerUp={e=>{
-  const s=pointer.current;pointer.current=null;if(!s)return;
-  const b=e.currentTarget.getBoundingClientRect();
-  onGesture(s.x,s.y,Math.round((e.clientX-b.left)/b.width*e.currentTarget.width),Math.round((e.clientY-b.top)/b.height*e.currentTarget.height),Date.now()-s.t);
- }}
- onPointerCancel={()=>{pointer.current=null}} aria-label="Android H.264 视频画面"/>;
+ return <canvas ref={canvas} {...touch} className="mobile-touch-surface" style={{display:'block',maxWidth:'100%',maxHeight:650,margin:'auto',cursor:'pointer',touchAction:'none'}} aria-label="Android H.264 视频画面（点击后可使用键盘）" aria-describedby="mobile-remote-keyboard-hint"/>;
 }

@@ -1,8 +1,7 @@
-import { existsSync } from 'node:fs';
-import path from 'node:path';
+import {availableDrivers,resolveChromeDriver} from './chromedriver-resolver.mjs';
 
 const endpoint = process.env.JINGCANG_APPIUM_URL || 'http://127.0.0.1:14723';
-const chromedriver = process.env.JINGCANG_CHROMEDRIVER_PATH || 'D:\\codex\\jingcang-mobile-toolchain\\chromedriver-101\\chromedriver.exe';
+
 const smokeTarget = 'https://example.com/';
 
 async function request(pathname, options={}, timeout=30000) {
@@ -21,13 +20,13 @@ async function request(pathname, options={}, timeout=30000) {
 export async function appiumDiagnostics(){
   try {
     const status=await request('/status',{},4500);
-    return {available:Boolean(status?.ready),version:status?.build?.version||'unknown',chromeDriverInstalled:existsSync(chromedriver)};
-  }catch{return {available:false,version:null,chromeDriverInstalled:existsSync(chromedriver)};}
+    return {available:Boolean(status?.ready),version:status?.build?.version||'unknown',chromeDriverInstalled:availableDrivers().length>0};
+  }catch{return {available:false,version:null,chromeDriverInstalled:availableDrivers().length>0};}
 }
 
 export async function runChromeSmoke(serial){
   if(!/^[a-zA-Z0-9._:-]{1,80}$/.test(serial))throw new Error('INVALID_DEVICE');
-  if(!existsSync(chromedriver))throw new Error('CHROMEDRIVER_NOT_INSTALLED');
+  const {driver:chromedriver,chromeVersion}=resolveChromeDriver(serial);
   const startedAt=Date.now();
   let sessionId;
   try {
@@ -51,7 +50,7 @@ export async function runChromeSmoke(serial){
     await request('/session/'+sessionId+'/url',{method:'POST',body:JSON.stringify({url:smokeTarget})},45000);
     const title=await request('/session/'+sessionId+'/title',{},20000);
     if(typeof title!=='string' || !title.includes('Example'))throw new Error('PAGE_TITLE_MISMATCH: '+String(title).slice(0,80));
-    return {success:true,title,url:smokeTarget,durationMs:Date.now()-startedAt};
+    return {success:true,title,url:smokeTarget,chromeVersion,durationMs:Date.now()-startedAt};
   }finally{
     if(sessionId){
       await request('/session/'+sessionId,{method:'DELETE'},15000).catch(()=>{});

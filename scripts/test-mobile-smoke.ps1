@@ -33,12 +33,18 @@ try {
 } catch {
   if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -in @(404,409)){Write-Output 'UNKNOWN_OR_BUSY_AVD_REJECTION=PASS'}else{throw}
 }
-try {
-  Invoke-RestMethod -Uri ($base+'/api/v1/mobile/profiles/Android_7_0_API24/start') -Method Post -WebSession $session -ContentType 'application/json' -Body '{}' | Out-Null
-  throw 'Existing AVD duplicate launch unexpectedly succeeded'
-} catch {
-  if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 409){Write-Output 'DUPLICATE_AVD_REJECTION=PASS'}else{throw}
-}
+# Only probe a profile confirmed to be running. An idle AVD must never be
+# started merely to test that duplicate starts are rejected.
+$alreadyRunning=@($profiles.data.profiles | Where-Object {$_.lifecycle.status -eq 'ready' -and $_.managed} | Select-Object -First 1)
+if($alreadyRunning.Count -gt 0){
+  $existingId=[uri]::EscapeDataString($alreadyRunning[0].id)
+  try {
+    Invoke-RestMethod -Uri ($base+'/api/v1/mobile/profiles/'+$existingId+'/start') -Method Post -WebSession $session -ContentType 'application/json' -Body '{}' | Out-Null
+    throw 'Existing AVD duplicate launch unexpectedly succeeded'
+  } catch {
+    if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 409){Write-Output 'DUPLICATE_AVD_REJECTION=PASS'}else{throw}
+  }
+}else{Write-Output 'DUPLICATE_AVD_REJECTION=SKIP_NO_RUNNING_MANAGED_AVD'}
 if ($env:JINGCANG_TEST_AVD_BOOT -eq '1') {
   $target=if($env:JINGCANG_TEST_AVD_TARGET){$env:JINGCANG_TEST_AVD_TARGET}else{'Android_5_0_API21'}
   Write-Output ('COLD_BOOT_REQUEST='+$target)

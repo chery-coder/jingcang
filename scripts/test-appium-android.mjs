@@ -1,3 +1,4 @@
+import {resolveChromeDriver} from './chromedriver-resolver.mjs';
 const endpoint='http://127.0.0.1:14723';
 const serial=process.env.JINGCANG_TEST_SERIAL||'emulator-5580';
 const status=await fetch(endpoint+'/status',{signal:AbortSignal.timeout(5000)});
@@ -26,6 +27,11 @@ async function execute(name,alwaysMatch){
  finally{if(session){await fetch(endpoint+'/session/'+session,{method:'DELETE',signal:AbortSignal.timeout(15000)}).catch(()=>{});}}
 }
 const native=await execute('NATIVE',{'appium:appPackage':'com.android.settings','appium:appActivity':'.Settings','appium:noReset':true});
-const chrome=await execute('CHROME',{browserName:'Chrome','appium:noReset':true,'appium:chromedriverExecutable':'D:\\codex\\jingcang-mobile-toolchain\\chromedriver-101\\chromedriver.exe'});
+let chrome=false;
+try{
+ const chosen=resolveChromeDriver(serial);
+ console.log('CHROMEDRIVER_SELECTED='+chosen.driver+' CHROME_VERSION='+chosen.chromeVersion);
+ chrome=await execute('CHROME',{browserName:'Chrome','appium:noReset':true,'appium:chromedriverExecutable':chosen.driver});
+}catch(e){console.log('CHROME_DRIVER_ERROR='+String(e.message||e));}
 console.log('TEST_NATIVE='+native+' TEST_CHROME='+chrome);
 if(!native||!chrome)process.exitCode=1;

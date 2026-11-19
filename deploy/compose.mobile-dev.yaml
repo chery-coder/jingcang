@@ -3,7 +3,7 @@ services:
   gateway:
     image: nginx:alpine
     ports:
-      - "127.0.0.1:28088:80"
+      - "0.0.0.0:28088:80"
     volumes:
       - ./nginx/nginx.mobile-dev.conf:/etc/nginx/nginx.conf:ro
     depends_on:
@@ -30,6 +30,7 @@ services:
     volumes:
       - mobile_dev_db:/app/data/db
       - mobile_dev_artifacts:/app/data/artifacts
+      - ../data/artifacts/honor-100:/app/data/oem/honor-100:ro
       - mobile_dev_logs:/app/data/logs
       - ./selenium/browser-catalog.yaml:/app/deploy/selenium/browser-catalog.yaml:ro
     depends_on:

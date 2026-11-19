@@ -1,0 +1,76 @@
+/* Unified Select. Colours come from the theme tokens in styles.css, so light/dark
+   switching (data-theme on <html>) needs no extra rules here. The popup is portalled
+   to <body>, which still inherits those tokens from <html>. */
+
+.jc-select{position:relative;display:block;width:100%;min-width:0}
+
+.jc-select__trigger{
+ display:flex;align-items:center;justify-content:space-between;gap:8px;
+ width:100%;min-width:0;min-height:38px;padding:8px 12px;
+ border:1px solid var(--input-border,var(--border-color));border-radius:8px;
+ background:var(--input-bg,var(--bg-surface));color:var(--input-text,var(--text-main));
+ font:inherit;font-size:14px;font-weight:400;line-height:1.4;text-align:left;cursor:pointer;
+ transition:border-color .15s,box-shadow .15s,background-color .15s;
+}
+.jc-select[data-size='sm'] .jc-select__trigger{min-height:32px;padding:5px 10px;font-size:13px;border-radius:7px}
+.jc-select__trigger:hover:not(:disabled){border-color:var(--text-subtle)}
+.jc-select__trigger:focus-visible,
+.jc-select[data-open] .jc-select__trigger{outline:none;border-color:var(--primary-color);box-shadow:0 0 0 3px var(--primary-light-bg)}
+.jc-select__trigger:disabled{cursor:not-allowed;opacity:.55;background:var(--bg-subtle)}
+.jc-select__value{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jc-select__value.is-placeholder{color:var(--text-subtle)}
+.jc-select__chevron{flex:none;color:var(--text-subtle);transition:transform .15s}
+.jc-select[data-open] .jc-select__chevron{transform:rotate(180deg)}
+
+.jc-select__popup{
+ position:fixed;z-index:10000;display:flex;flex-direction:column;overflow:hidden;
+ background:var(--bg-surface);color:var(--text-main);
+ border:1px solid var(--border-color);border-radius:10px;
+ box-shadow:0 14px 32px -10px rgba(15,23,42,.35),0 4px 10px -4px rgba(15,23,42,.2);
+ animation:jc-select-in-down .12s ease-out;transform-origin:top center;
+}
+.jc-select__popup[data-placement='top']{animation-name:jc-select-in-up;transform-origin:bottom center}
+@keyframes jc-select-in-down{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes jc-select-in-up{from{opacity:0;transform:translateY(4px) scale(.98)}to{opacity:1;transform:none}}
+
+.jc-select__search{display:flex;flex:none;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--border-subtle);color:var(--text-subtle)}
+/* Needs the extra specificity: the global `input:not([type=checkbox]):not([type=radio])`
+   rule in styles.css is loaded after this file. */
+.jc-select__popup .jc-select__search input.jc-select__search-input{
+ flex:1;width:auto;min-width:0;padding:4px 0;border:0;border-radius:0;box-shadow:none;outline:none;
+ background:transparent;color:var(--text-main);font:inherit;font-size:13px;
+}
+.jc-select__popup .jc-select__search input.jc-select__search-input::placeholder{color:var(--text-subtle)}
+
+.jc-select__list{position:relative;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px}
+.jc-select__group+.jc-select__group,
+.jc-select__option+.jc-select__group{margin-top:4px}
+.jc-select__group-label{padding:8px 10px 4px;font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--text-subtle)}
+
+.jc-select__option{
+ display:flex;align-items:center;justify-content:space-between;gap:10px;
+ padding:8px 10px;border-radius:6px;font-size:14px;line-height:1.45;color:var(--text-main);cursor:pointer;
+}
+.jc-select__option[data-active]{background:var(--bg-hover)}
+.jc-select__option[data-selected]{color:var(--code-text,var(--primary-color));font-weight:600}
+.jc-select__option[data-selected][data-active]{background:var(--primary-light-bg)}
+.jc-select__option[data-disabled]{opacity:.45;cursor:not-allowed}
+.jc-select__option-body{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
+.jc-select__option-desc{font-size:12px;font-weight:400;color:var(--text-muted)}
+.jc-select__check{flex:none}
+.jc-select__empty{padding:14px 10px;text-align:center;font-size:13px;color:var(--text-subtle)}
+
+@media (prefers-reduced-motion:reduce){
+ .jc-select__popup{animation:none}
+ .jc-select__chevron,.jc-select__trigger{transition:none}
+}
+
+/* Mobile-page field wrappers use the surface colour rather than the input colour. */
+.mobile-oem-fields .jc-select__trigger,
+.mobile-oem-block-label .jc-select__trigger,
+.mobile-galaxy-fields .jc-select__trigger,
+.mobile-oem-variant-select .jc-select__trigger,
+.mobile-oem-quickstart-field .jc-select__trigger,
+.mobile-session-pick-config .jc-select__trigger{background:var(--bg-surface);border-color:var(--border-color)}
+.mobile-oem-fields .jc-select__trigger:disabled,
+.mobile-oem-quickstart-field .jc-select__trigger:disabled{background:var(--bg-subtle)}

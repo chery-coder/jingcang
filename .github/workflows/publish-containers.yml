@@ -1,4 +1,4 @@
-name: Publish production containers
+﻿name: Publish production containers
 
 on:
   workflow_dispatch:
@@ -50,8 +50,8 @@ jobs:
             VCS_REF=${{ env.VCS_REF }}
             BUILD_DATE=${{ env.BUILD_DATE }}
           tags: |
-            ghcr.io/programmerguohuajing/jingcang:${{ inputs.version }}
-            ghcr.io/programmerguohuajing/jingcang:latest
+            ghcr.io/CheryMark/jingcang:${{ inputs.version }}
+            ghcr.io/CheryMark/jingcang:latest
 
       - name: Prepare Latest-only browser bundle
         shell: bash
@@ -93,5 +93,6 @@ jobs:
           push: true
           provenance: false
           tags: |
-            ghcr.io/programmerguohuajing/jingcang:browser-bundle-${{ inputs.version }}
-            ghcr.io/programmerguohuajing/jingcang:browser-bundle-latest
+            ghcr.io/CheryMark/jingcang:browser-bundle-${{ inputs.version }}
+            ghcr.io/CheryMark/jingcang:browser-bundle-latest
+

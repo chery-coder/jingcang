@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import crypto from 'node:crypto';
 import { Config } from '../config.js';
 import { getDb } from '../db/index.js';
 import { SessionCoreService } from './session-core.service.js';
@@ -72,21 +73,54 @@ export class NodeRecoveryService {
       probeResults.push({ nodeId, reachable });
       if (!reachable) confirmed.push(nodeId);
     }
-    const recoveredLeases = confirmed.length
-      ? this.sessionCore.recoverLostLeases(new Set(confirmed))
-      : 0;
+    const recovered = confirmed.length
+      ? this.sessionCore.recoverLostLeasesDetailed(new Set(confirmed))
+      : { count: 0, sessions: [] as Array<{ id: string; userId: string; nodeId: string; deviceId: string }> };
     if (confirmed.length) {
       // 不刷新 last_seen_at（保持失联判定），仅在 DeviceRegistry 侧标记 OFFLINE。
       // 节点心跳恢复后 upsertNode 会重新置为 ONLINE。
       for (const nodeId of confirmed) {
         db.prepare("UPDATE device_nodes SET status = 'OFFLINE' WHERE node_id = ?").run(nodeId);
+        // CORE-006 审计：节点确认失联
+        this.logAudit('MOBILE_NODE_CONFIRMED_LOST', null, null, {
+          nodeId,
+          recoveredLeases: recovered.count
+        });
+      }
+      // CORE-006 审计：逐条记录被安全释放的会话（绑定会话所有者）
+      for (const s of recovered.sessions) {
+        this.logAudit('MOBILE_SESSION_LOST_NODE_OFFLINE', s.userId, s.id, {
+          sessionId: s.id,
+          nodeId: s.nodeId,
+          deviceId: s.deviceId,
+          reason: '节点失联确认后安全释放租约'
+        });
       }
     }
     return {
       candidates,
       confirmedLost: confirmed,
-      recoveredLeases,
+      recoveredLeases: recovered.count,
       probes: probeResults
     };
+  }
+
+  /** 直接写审计事件（系统触发时 user 为 null）。 */
+  private logAudit(eventType: string, userId: string | null, sessionId: string | null, details: unknown): void {
+    try {
+      this.db
+        .prepare('INSERT INTO audit_events (id, event_type, user_id, session_id, details_json, ip, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(
+          crypto.randomUUID(),
+          eventType,
+          userId,
+          sessionId,
+          JSON.stringify(details ?? {}),
+          'system',
+          new Date().toISOString()
+        );
+    } catch (err) {
+      console.error('[NodeRecovery] Failed to write audit event:', err);
+    }
   }
 }

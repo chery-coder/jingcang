@@ -3,6 +3,7 @@ import path from 'path';
 import { Config } from '../config.js';
 import { getDb } from '../db/index.js';
 import { OrchestratorService } from './orchestrator.service.js';
+import { MobileArtifactsService } from './mobile-artifacts.service.js';
 
 interface ArtifactRow {
   id: string;
@@ -47,13 +48,16 @@ export class WorkerService {
     expiredCount: number;
     idleTerminatedCount: number;
     cleanedArtifacts: number;
+    cleanedMobileArtifacts: number;
   }> {
     await this.maintainActiveSessions();
     const expiredCount = await this.sweepExpiredSessions();
     const idleTerminatedCount = await this.sweepIdleSessions();
     const cleanedArtifacts = this.cleanupArtifacts();
+    // CORE-005：移动会话产物（截图归档等）按同一保留策略过期清理
+    const cleanedMobileArtifacts = new MobileArtifactsService(this.config).cleanupExpired(this.config.artifactRetentionDays);
     await this.orchestrator.processQueue();
-    return { expiredCount, idleTerminatedCount, cleanedArtifacts };
+    return { expiredCount, idleTerminatedCount, cleanedArtifacts, cleanedMobileArtifacts };
   }
 
   private async sweepExpiredSessions(): Promise<number> {

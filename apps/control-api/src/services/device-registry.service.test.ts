@@ -67,3 +67,19 @@ test('upsertNode + upsertDevices + listDevices 反映可用性与租约', () => 
   assert.strictEqual(nodes.length, 1);
   assert.strictEqual(nodes[0].nodeId, 'node-1');
 });
+
+test('empty heartbeat device inventory removes previously reported devices', () => {
+  const db = freshDb();
+  const reg = new DeviceRegistryService(cfg, db);
+  reg.upsertNode({
+    nodeId:'test-node-empty',platform:'windows',startedAt:new Date().toISOString(),
+    lastSeenAt:new Date().toISOString(),uptimeSeconds:10,managedCount:1
+  });
+  reg.upsertDevices('test-node-empty',[
+    {deviceId:'emulator-5591',platform:'android',kind:'android-emulator',state:'device',booted:true},
+    {deviceId:'R58M23ABC789',platform:'android',kind:'android-real',state:'device',booted:true}
+  ]);
+  assert.strictEqual(reg.listDevices().length, 2);
+  reg.upsertDevices('test-node-empty',[]);
+  assert.strictEqual(reg.listDevices().length, 0);
+});

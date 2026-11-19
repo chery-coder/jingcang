@@ -228,7 +228,183 @@ powershell -ExecutionPolicy Bypass -File .\scripts\test-mobile-smoke.ps1
 - 全项目 Lint、47 项 control-api 单测（新增 NodeRouter 8 项、NodeRecovery 6 项）、全 workspace 测试、Build 全部通过；Docker 独立开发环境重建成功；主平台 8088 网关/容器保持正常。
 - 仍待：真实 Android 14 冷启动与 Chrome/APK 全链路复测（宿主虚拟内存）、Appium 脚本生产化、H.264/WebRTC 正式压力、Linux KVM、iOS 真机、正式 mTLS 与多租户安全加固。
 
+### 2026-10-08 · 治理横向任务：设备权限策略 + 会话产物归档 + 移动审计 + Schema 修复
+- **CORE-002 设备访问策略**：`users.mobile_access_policy`（ALL / EMULATOR_ONLY，默认 ALL 兼容）+ `AuthService.checkMobileDeviceAccess`；会话创建时按节点上报的设备 kind 校验，EMULATOR_ONLY 用户对 `android-real` 返回 403 `DEVICE_POLICY_DENIED`；管理员在权限弹窗与用户列表可配置/查看策略，`UpdateUserPermissionsSchema` 扩展 `mobileAccessPolicy`。他人会话越权防护沿用 owner 四元组校验。
+- **CORE-005 移动会话产物归档**：新增迁移 4 `mobile_session_artifacts` 与 `MobileArtifactsService`：`POST /api/v1/mobile/sessions/:id/screenshots` 归档当前画面（PNG 校验、SHA-256、按会话目录隔离、路径穿越防护）、`GET .../screenshots` 列表、`GET .../screenshots/:artifactId` 下载（所有者/管理员校验）；`WorkerService` 复用 `artifactRetentionDays` 过期清理；前端会话控制台提供"归档当前画面"与产物下载列表。
+- **CORE-006 移动审计**：节点登记/撤销（MOBILE_NODE_ENROLLED / MOBILE_NODE_REVOKED）、会话创建/终止（MOBILE_SESSION_CREATED / MOBILE_SESSION_TERMINATED）、产物归档（MOBILE_ARTIFACT_ARCHIVED）、真机断线安全释放（MOBILE_SESSION_LOST_DEVICE_OFFLINE，绑定会话所有者）、节点失联确认回收（MOBILE_NODE_CONFIRMED_LOST + 逐会话 MOBILE_SESSION_LOST_NODE_OFFLINE，`SessionCore.recoverLostLeasesDetailed` 返回明细）全部写入统一 `audit_events`，管理员审计页可见。
+- **CORE-007 Schema 修复**：`CatalogService.deduplicateCatalogItems` 中 `UPDATE sessions SET browser_id` 旧列名修复为 `browser_catalog_id`（原先静默失败导致历史会话引用无法迁移、删除被外键阻断）；新增真实 Schema 回归用例覆盖 sessions / browser_install_jobs 引用迁移。
+- **端到端验证（`scripts/test-mobile-governance.mjs`，28088）**：默认策略真机会话放行 → EMULATOR_ONLY 真机 403/模拟器 201 → 归档（SHA-256）/列表/下载 PNG → 未授权用户列产物 401 → 管理员审计页五类事件全部可见，`ALL_PASS`；跨节点回归脚本 `test-mobile-cross-node.mjs` 重跑 `ALL_PASS` 无回退。
+- 全项目 Lint、单测 89 项（control-api 62，新增 16 项）、全 workspace 测试、Build 全部通过；Docker 移动开发环境重建成功；8088 主平台与 28088 开发网关均 HTTP 200。
+- 仍待：录屏产物与 H.264 压力、审计告警外发通道、CORE-008 文档中英同步、CORE-009 CI workflow、CORE-010 容量指标、真机 scrcpy/Appium 实测、Linux KVM、iOS 真机、mTLS。
+
 ### 下一阶段任务
 优先 AND-003/004/005/006 的剩余部分：Android 14 等镜像、自动建机、实时流媒体与 Appium。随后 AND-007～016 的正式 Provider、会话资源调度、权限与独立 Agent 注册体系。之后处理 Linux KVM/真机/离线，最后 iOS 真机。
 
 > AI生成
+### 2026-10-09 · Android 14 APK / ChromeDriver / H.264 验收收尾
+
+- 明确暂缓云设备接入；继续使用本机 Android Emulator、Windows Agent 和独立 `28088` 开发平台，未操作原有 `8088`。
+- 修正 100 MiB APK 安装的超时链：Windows PoC Agent 的 `adb install` 180 秒、Control API 转发 210 秒、Nginx 移动接口读取/发送 240 秒；`apps/device-agent` 标准 Provider 同步 180 秒。
+- 新增 `scripts/build-mobile-smoke-apk.ps1` 构造无 Activity 的签名测试 APK（约 10 MiB、随机资源），以及 `scripts/test-mobile-apk-e2e.ps1`；实际通过 `28088` 上传、Android 14 安装、平台 App 列表查询及安全卸载，测试包已从 Android 14 删除。测试 APK 仅用于兼容性回归，不包含业务代码。
+- 本机通过 Google 官方分发源安装 `D:\codex\jingcang-mobile-toolchain\chromedriver-113\chromedriver.exe`，二进制 `--version` 验证为 113.0.5672.63；`scripts/chromedriver-resolver.mjs` 读取设备 Chrome 版本并匹配对应 major 的 ChromeDriver，错误版本不再虚假报告就绪。原有 ChromeDriver 101 保留。
+- `scripts/android-webdriver-automation.mjs` 和 `scripts/test-appium-android.mjs` 已使用按设备的 ChromeDriver；`/capabilities` 新增设备级 `chromeVersion/chromedriverReady/driverError`，UI 按当前设备禁用不具备 ChromeDriver 的自动化按钮。
+- Android 14（`emulator-5554`，Chrome 113.0.5672.136）实测 Appium UiAutomator2 原生页面树、Chrome WebDriver 会话、`https://example.com/` 导航成功；Chrome 浏览器冒烟标题 `Example Domain`。
+- Android 7（`emulator-5580`，Chrome 51）未安装兼容 ChromeDriver，设备级诊断准确显示 `CHROMEDRIVER_MISSING_FOR_CHROME_51`，不得宣称 Chrome 自动化可用。
+- `scripts/test-mobile-h264-ui.mjs` 先打开「会话管理」选项卡后选择现有会话；Headless Chrome 在已借用的 Android 14 READY 会话上成功将 H.264 解码为 `1080x1920` canvas，首帧约 1.4 秒。本次未释放借用会话，画面质量/长期稳定性/网络抖动仍应单独压力测试。
+- 编译：Console Web 与 Control API TypeScript 构建通过；开发平台 `28088` 已部署新前端/API/Agent。单元：Control API 68/68 通过；ChromeDriver Resolver 4/4 通过；移动平台烟雾检查、Android 14 APK 真安装与卸载、原生和 Chrome 自动化、H.264 Canvas 解码均通过。
+
+### 2026-10-09 · Agent 节点与远程目录去重及页面改造
+
+- 反馈：节点信息混杂为长行文本，远程目录同时显示大量重复的 `emulator-5591` 与 `R58M23ABC789`。核查 `28088` 生产中的独立移动开发库：13 个节点（在线 1），18 条远程设备行（当前在线 0），其中 16 条是以前 `mock-remote-*` / `mock-gov-*` 集成测试遗留的离线设备快照。
+- 改为 `MobileNodeDirectory.tsx`：节点运行状态和更新时间的卡片；在线节点数量/远程设备/可分配设备/离线历史摘要；在线远程设备目录提供按类型筛选、序列号或节点 ID 搜索、独占会话操作；历史节点使用折叠区，模拟测试节点醒目标注。
+- 默认 `GET /api/v1/mobile/node-devices` 只返回在线且未撤销节点的设备，并返回 `hiddenOfflineCount`；管理员显式查询 `?includeOffline=1` 仍可排障，未删除数据库中的节点凭据、会话、审计与历史。
+- `GET /api/v1/mobile/nodes` 增加 `device_count` 便于在历史折叠区显示原上报数量；维持现有 45s 心跳过期窗口。
+- `/api/v1/device-nodes/:id/heartbeat` 的统一目录/legacy 桥接逻辑现在在空设备数组时清除上次上报（原来空清单被忽略，导致在线节点可能保留过时设备）。新增独立 SQLite 回归测试。
+- 真实部署验收：`CURRENT_REMOTE_DEVICES=0`, `HISTORIC_HIDDEN=18`, `HISTORIC_MOCK_RECORDS=16`, `ONLINE_NODES=1`，管理员可查历史，默认远程目录无离线重复。Control API 69 项单元测试全部通过、全工作区 TypeScript lint 通过、Docker 重建成功、LAN `28088` HTTP 200、移动烟雾测试通过。
+- 范围：此次仅优化移动开发平台 `28088`，不改动原 `8088`；不清理历史数据，不重启 Android Agent，不释放现有设备/会话。
+
+### 2026-10-09 · 「运行环境」卡片化与 OEM Tab 暂时隐藏
+
+- 用户反馈「Android 系统镜像」「本机模拟器配置」列表密度高、按钮设计不一致，`external` 等原始运行状态需要中文。
+- 新增 `apps/console-web/src/components/MobileEnvironmentInventory.tsx`：系统镜像卡片（Android 版本、API、架构、镜像类型、是否允许一键创建），以及本机 AVD 卡片（名称、镜像路径、状态、启动/停止/删除操作）。
+- 运行状态统一中文展示：「未启动」「运行中」「外部进程运行」「启动中」「停止中」「启动超时」「运行失败」「运行异常」「已离线」「已结束」。外部进程占用禁止接管，删除仍限定 JingCang 创建且已停止的测试 AVD，并通过原有统一确认弹窗二次确认。
+- 因 PoC Windows Agent 当前固定端口 5580 启动托管 AVD，端口被现有活动会话占用时禁用启动按钮并明确提示原因；不阻止安全删除其他已停止的测试 AVD。
+- 「厂商机型 / 浏览器」Tab 从主导航移除，组件/API/固件资源保留，不删除已有数据。
+- 测试：真实 Headless Chrome 登录 `28088` 并点击「运行环境」：5 张镜像卡片、7 张 AVD 卡片全部渲染；英文状态未出现，外部占用翻译正常；已有 3 个 AVD 的重复创建按钮禁用；端口占用提示显示；已停止测试 AVD 仍可删除；OEM Tab 不存在；页面无告警。浏览器实测 `MOBILE_ENVIRONMENT_UI=PASS`。
+- 构建：Vite + TypeScript 通过，全工作区 lint 通过，Control API 69/69 测试通过。Docker 重建和 `28088` 局域网 HTTP 200，Agent 烟雾测试通过，两个 ADB 模拟器在线。
+- 未启动/停止/删除模拟器，未修改 `8088` 生产服务；未自动提交或推送远端。
+
+### 2026-10-09 · 连续滚轮回弹与手机画面控制区位置修复
+
+- 用户提供的 11 秒操作录屏中，连续向下滚轮时应用内容出现不稳定回弹；控制按钮被放在 APK 应用管理面板下方，离视频画面过远。
+- 根因之一：旧版 `useMobileTouch` 每隔约 110ms 下发新 `input swipe`，但每次 swipe 的模拟触控持续 240ms，且 API 请求未等待完成；多条 Android 手势存在重叠风险。
+- 新增 `mobileWheelQueue.ts` 异步手势队列：同一时刻只允许一条 swipe 在执行，等待服务端/ADB 完成后小幅缓冲，再执行最新积压手势，舍弃过期方向/多余指令。调整距离上限避免单次巨幅跳动，仍支持 Shift + 滚轮横向滑动。
+- 父页面 `useMobileTouch` 及 H.264 `onCommand` 均返回 `action()` Promise，使队列真正等待 Android 完成，保留双击 tap、长按、右键返回及触摸拖动现有能力。
+- 文本输入/旋转/返回/主页/多任务按钮由 APK 面板下方移到视频画面与 APK 面板之间，新增紧凑、响应式 `mobile-device-command-panel`，画面与操作区距离约 12px。
+- `scripts/test-mobile-wheel-queue.mjs`：4/4 通过，覆盖不并发、最新方向保留、组件销毁时清空队列、单次调用失败后仍可恢复。
+- `scripts/test-mobile-scroll-layout.mjs`：真实 Headless Chrome 登录 `28088` 并连接现有 H.264 画面，通过 CDP 模拟 24 次滚轮事件，使用受控模拟响应测试串行与布局（不向设备实际发送模拟手势）：产生 5 次 swipe，最大并发 1，全部向下，外层页面滚动位移 0px，Shift 横滑正确；操作栏与画面距离 12px，且在应用管理前，所有检查通过。首次外层滚动测到 29px 来自初始 `scrollIntoView` 未完全稳定，延长定位稳定时间复测为 0px。
+- Console Web / TypeScript 工作区 build、lint 通过，`28088` Docker 镜像已重建部署。没有重启 Android Agent、没有删除 AVD 和真实设备会话。此次测试证明事件传输序列稳定，不自动保证第三方 App 在内容边界不会执行自身的过度滚动回弹动画。
+
+### 2026-10-09 · 修复新模拟器 PORT_IN_USE 与动态端口分配
+
+- 用户在 `28088` 启动模拟器失败 `PORT_IN_USE`。检查 Docker `control-api` 容器日志：模拟器 `POST /api/v1/mobile/profiles/.../start` 返回 409；Windows Agent 代码明确对 `emulator-5580` 在线时提前报 `PORT_IN_USE`，启动命令固定 `-port 5580`。实际 ADB 设备包括 `emulator-5554`（Android 14）和 `emulator-5580`（Android 7），QEMU TCP 端口分别占用 5554/5555 和 5580/5581。
+- Agent 改为基于 ADB 序列号和 TCP（IPv4+IPv6）双端口探测，选择空闲的偶数 Console+ADB 端口，从 5582 开始，向上可选至 5620。新增 `scripts/mobile-emulator-ports.mjs`，4/4 测试通过。Agent 托管状态为每个 AVD 维护自己的 serial，stop 命令核对对应的 AVD 名称，运行状态及外部进程检测不再依赖单一 `emulator-5580`。
+- Control API 删除固定 5580 的全局 start/stop 租约限制：启动其他设备不受 5580 READY 会话影响；停止之前按目标 AVD lifecycle.serial 检查实际 READY/ALLOCATING/BOOTING 会话。UI 按实际目标 lease 禁用停止，其他 AVD 的启动按钮可以正常使用。
+- Docker Control API 重建并部署，Windows Agent 热重启，原有 Android 7/14 虚拟机未关闭。回归：原有两台 ADB 设备在线、移动烟雾测试通过、Control API 69 项测试及全 workspace TypeScript lint 通过；浏览器真实渲染 5 镜像、7 配置、外部进程识别准确、可启动按钮恢复，`MOBILE_ENVIRONMENT_UI=PASS`。
+- 真实端到端启动测试：通过 `28088` 为 `JingCang_Test_API27_x86` 发送 POST /start，返回 HTTP 202，动态序列号 `emulator-5582`；经 Android 冷启动约 100 秒进入 READY，再经 /stop 返回 200 并成功退出；最后 ADB 仅保留原有 `emulator-5554` 与 `emulator-5580`。
+- 截图「0 台有效设备」代表当前在线的**远程节点设备**为空，与本机已有 2 台 ADB 模拟器无关。
+
+### 2026-10-09 · H.264 无提示自动回退 MJPEG 修复
+
+- 用户发现选择 H.264 视频后若干秒会自动切换 MJPEG。直接根因在 `MobileDevicesPage.tsx` 的 `H264Canvas.onFailure`，在视频连接/解码/12 秒首帧失败时直接 `setH264(false);setStreaming(true)`，无视用户选定模式。
+- 进一步修复 `H264Canvas.tsx` 每次流空闲约 700ms 就调用 `VideoDecoder.flush()` 的解码器状态风险：WebCodecs 的 `flush()` 会使下一增量帧要求重新提供关键帧；这会造成解码错误、触发上述模式回退。空闲时仍提交末尾 Annex-B NAL，但不再把正在工作的解码器 flush。
+- 明确锁定用户模式：H.264 失败只重新建立 H.264 连接，不再私自切到 MJPEG；在自动重试最多 3 次且错误持续存在时显示具体错误代码和「重新连接 H.264」按钮，由用户手动选择 MJPEG。失败时主动 abort 清理流，避免上游 `VIDEO_ALREADY_RUNNING` 长时间阻塞。正常 60 秒 `screenrecord` 视频结束后进行续流。
+- 首帧 watchdog 扩至 18 秒；对 WebCodecs 缺失、HTTP 错误、解码器错误、帧缓冲等区分原因并展示；在首帧出现之后等待约 20 秒稳定播放才重置故障预算。
+- 构建：Console Web `tsc + vite` 与全部工作区 `tsc --noEmit` 通过。Docker `jingcang/mobile-dev-api:local` 重建并部署 `28088`；LAN HTTP 200，两台原有模拟器继续在线。
+- 真实浏览器播放：Headless Chrome 登录会话，H.264 成功渲染 `1080x1920` Canvas；连续保持 32 秒，仍选中 H.264，未进入 MJPEG，屏幕无错误提示，`H264_MODE_STABLE=PASS`。
+- 故障注入：拦截浏览器 H.264 请求，将连续响应替换成 `HTTP 503 + H264_UNAVAILABLE`，实测 4 次请求（初次 + 3 次自动重试），自动重连暂停后显示错误和重试按钮；选择保持 H.264，没有 MJPEG 请求，`H264_FAILURE_KEEPS_SELECTION=PASS`。
+- 测试覆盖局限：模拟的 HTTP 503 回退路径和当前 Android 14 设备；其它浏览器的硬件解码支持仍受系统能力限制，不自动承诺所有端上的稳定 H.264。
+
+### 2026-10-09 · H.264 点击/操作延迟专项优化
+
+- 用户反馈：H.264 模式点击后反应慢、卡顿。基线：在原有 Android 14 (`emulator-5554`) READY 会话中，4 次 /actions tap 耗时 3993/2077/1210/1628 ms，平均约 2227 ms；直接独立 ADB input tap 耗时 738/978/571 ms，说明既有 Agent 前置扫描损耗又有 Android/ADB 本身延迟。
+- 发现 Agent 的每一次 /devices/:serial/action 先执行 `devices()`，为多台 Android 设备并发执行大量 ADB getprop 命令，导致点击被多秒延迟。现仅对交互指令跳过全设备扫描，直接由针对目标序列号的 ADB input 命令验证设备。
+- 新增 `scripts/adb-fast-input.mjs`：每台设备维持一个可复用的 `adb shell -T`，以 shell 确认标记按设备串行执行 tap/keyevent/swipe；只接受经过正则验证的设备序列号和白名单整数参数，20 条队列上限，10 秒超时，120 秒空闲自动断开。超时不自动重放，避免重复点击。已有 `scripts/test-adb-fast-input.mjs` 2/2 测试通过。
+- 前端 `useMobileTouch.ts` 单击/双击识别等待 320ms 改为 200ms；双击只下发一次 tap 的原有行为保留。
+- H.264 Agent `screenrecord` 码率从设备默认值显式限制到 4 Mbps，保持原始 1080x1920 触控坐标，避免改低分辨率后产生坐标失配。
+- H264Canvas 使用 requestAnimationFrame 只绘制最新解码完成的 VideoFrame 并丢弃未绘制的旧帧（不丢弃解码器所需的 H.264 参考帧），Canvas 使用 `alpha:false`、`desynchronized:true`；静止画面末帧缓存提交 700ms 改为 140ms，且保留 H.264 失败重试与手动选择 MJPEG 的能力。
+- 镜像重建并部署 `28088`，Windows Agent 重新加载。真实 H.264 播放会话中，新版 API 4 次 tap 为 574/153/380/311 ms，平均约 **355 ms**（较原来约 2227ms 降低约 84%；不含前端点击识别等待和可视化帧反馈）。直接 ADB 同时测得 585/394/452ms。
+- `scripts/test-mobile-h264-ui.mjs` 新建并自动释放隔离租约后的浏览器实测：解码 Canvas 为 1080x1920，连续 22 秒依然保持 H.264，无 MJPEG 及错误提示，`H264_MODE_STABLE=PASS`；偶发使用已终止的历史租约造成的首轮错误并非解码器失败。
+- Vite 构建/全工作区 TypeScript lint、Agent JS 语法检查通过；未改动原 8088 服务、未停止其他设备或占用会话。
+
+### 2026-10-09 · 模拟器托管容量、Android 4.4 AVD 和会话版本标识
+
+- 修复 Windows Android Agent `MAX_MANAGED_EMULATORS` 固定 2 台限制。改为 `emulatorCapacity` 动态检查全部运行模拟器、当前 Agent 托管数量与主机可用内存；默认最多 8 台本机、6 台托管，至少预留 4 GB 且启动新设备预估需 2 GB。用户可通过 `JINGCANG_MAX_LOCAL_EMULATORS`、`JINGCANG_MAX_MANAGED_EMULATORS`、`JINGCANG_EMULATOR_MEMORY_RESERVE_GB` 和 `JINGCANG_EMULATOR_NEW_MEMORY_GB` 调整阈值。
+- 防止 Agent 重启后丢失 AVD 归属：持久化记录于 `data/runtime/android-agent-managed-avds.json`，重启后对实际 ADB 串号和 AVD 名称做校验；不停止已运行的外部模拟器。
+- 修复启动时 `Unexpected token '<'`：针对 Nginx/代理返回非 JSON 的 502/503/504/甚至 200 HTML，新增 `mobileApiResponse.ts` 通用 Content-Type 解析和中文可理解的服务异常/容量信息，启动/停止/创建/删除均采用统一响应处理。HTML 接口、容量错误及正常 JSON 4 项测试通过。
+- Android 4.4 系统镜像已在 `C:\Users\A\AppData\Local\Android\Sdk\system-images\android-19\google_apis\x86\system.img` 存在，原无对应 AVD。已开放 API 19 Google APIs x86 创建入口，修正 Agent 创建配置的 `target=android-19`、标签与系统镜像参数，采用 1536 MB RAM、720x1280、320dpi、双核且不要求 Google Play Store。
+- 实际从 `28088` 创建 `JingCang_Test_API19_x86`，创建后 `/profiles` 返回 `apiLevel=19`；真实启动后分配 `emulator-5588`，经 ADB 查询 `ro.build.version.release=4.4.2`、`ro.build.version.sdk=19`，进入 READY，然后执行受管理的 Stop 返回 200；原有四台设备全部保留在线。Android 4.4 AVD 配置保留，可在页面下次启动。
+- 会话列表和远程控制标题使用 `mobileSessionDeviceLabel` 显示序列号与真实 Android 版本；当设备正在刷新且可根据 AVD lifecycle 还原时使用 API-level 映射，不跨节点猜测型号，信息不存在时明确“Android 版本待检测”。5 项格式化测试通过。
+- Headless Chrome 实际打开 `28088`「运行环境」，显示 5 个系统镜像卡片、8 个 AVD 卡片，Android 4.4 已安装且关联 AVD 已创建，重复创建按钮禁用。再以独立临时会话检查「会话管理」真实显示 `emulator-5580 · Android 7.0 · 完整云手机`，会话释放成功 HTTP 200。
+- 构建：Console Web 和 Control API 构建通过、全工作区 TypeScript lint 通过、Control API 69/69、容量/持久化 5/5、HTML/JSON 4/4、会话版本 5/5。Docker `control-api` 镜像已重建并部署于 `28088`，Agent 在线，移动烟雾检查通过；未触碰原 `8088` 服务。
+
+### 2026-10-09 · 相同 Android 版本多个独立模拟器的分组显示
+
+- 用户指出「运行环境」并排显示两个 Android 7.0 AVD：`Android_7_0_API24`、`JingCang_Test_API24_x86`，视觉上疑似重复数据。
+- 实际检查 ADB `emu avd name` 发现前者运行在 `emulator-5580`、后者运行在 `emulator-5582`，两者虽然都用 `system-images/android-24/google_apis_playstore/x86` 镜像，但配置目录和用户数据独立，均在运行，不能直接删其一。
+- 前端 `MobileEnvironmentInventory.tsx` 将「本机模拟器配置」改为按 Android API 系统版本折叠分组；相同版本的多个 AVD 默认收起为一行，显示「Android 7.0 · API 24 / 2 个独立实例 / 2 个运行中」；展开后展示各自真实 AVD 名称、来源（原有本机/JingCang 测试）、`emulator-xxxx` 端口、镜像路径以及启停和删除按钮。单实例分组默认展开。
+- 增加响应式版本分组样式及展开图标，避免重复版本卡片占满页面。没有修改 API/Agent、没有删除模拟器数据或会话。
+- Headless Chrome 实际登录部署后的 `28088`：5 个 Android 版本组、8 个 AVD 配置；Android 7 分组默认收起，点击后能看到两个独立 AVD 和 `emulator-5580`、`emulator-5582`；10 秒自动刷新后展开状态仍保留。结果 `MOBILE_ENVIRONMENT_UI=PASS`、`ANDROID7_GROUP_EXPANDS_WITH_BOTH_SERIALS=PASS`、`AVD_GROUP_REMAINS_OPEN_AFTER_REFRESH=PASS`。
+- Console Web Vite 构建/全 workspace TypeScript lint、Docker mobile-dev 镜像构建并重启 Control API 成功，未触碰原 8088。
+
+### 2026-10-09 · 设备池卡片内容与按钮对齐
+
+- 用户提供截图：设备池中 Android SDK built for x86 / x86_64 等设备名称换行导致各卡片的状态信息和两枚会话操作按钮上下错位。
+- 仅修改 `apps/console-web/src/pages/MobileDevicesPage.tsx` 和 `mobile-page.css`。设备卡片改为纵向 Flex 布局，标题保留统一两行空间并显示最多两行；设备系统及节点信息保留三行高度、长内容可悬停查看；状态使用独立预留高度；底部两按钮改为等宽两列 Grid、统一 36px 最小高度并固定贴底。
+- 不更改任何设备可用性与启动行为，原有 `disabled={!d.available}`、完整云手机及浏览器会话操作仍保持。
+- 真实浏览器回归：Headless Chrome 登录 `28088` 并检查 5 张现有设备卡片的计算布局；桌面视口 `DESKTOP_ALIGNED=PASS CARDS=5 ROWS=3`、390px 视口 `MOBILE_ALIGNED=PASS CARDS=5 ROWS=5`、`DEVICE_CARD_ALIGNMENT=PASS`。核对标题、描述、状态以及两个操作按钮纵向对齐、按钮等宽等高。
+- Console Web / 全工作区 TypeScript 构建通过，Docker `control-api` 镜像重建并应用到 `28088`。没有启动或停止任何模拟器，未修改原 8088 服务。
+
+### 2026-10-09 · Android 4.4 黑屏与 H.264 / MJPEG 点击延迟统一优化
+
+- Android 4.4.2 运行在 emulator-5588、旧会话 READY，可以安装 APK，但网页画面黑屏：请求 `/screenshot` 实测 HTTP 503，MJPEG 返回 200 却无任何 PNG 帧。根因是 Android 4.4 不支持 `adb exec-out screencap -p`（error: closed），`adb shell -T` 也不支持（device only supports allocating a pty）；`adb shell screencap -p` 在 PTY 中直接 stdout 输出又因 CRLF 转换损坏 PNG。
+- 新增 `scripts/mobile-screenshot-capture.mjs`：旧系统截到设备私有 `/data/local/tmp` 临时文件，再经 `adb pull` 保持二进制不变，验证 PNG 签名和上限，最后无论是否成功均清理双端临时文件；Android 5+ 继续用 `exec-out`，避免性能回退。实测 Android 4.4 4.4.2 截图 PNG 1080×1920，3 次纯 ADB 采集/拉取约 200ms。
+- 修复移动 Agent 每次视频帧都先 `devices()` 扫描所有 Android 模拟器并对每个执行大量 getprop 的冗余耗时：H264/screenshot 仅对目标 serial 获取 ro.build.version.release，缓存 120 秒，再截图或建流。
+- Android 4.4 持久化 adb shell -T 无法正常接受输入指令，改为兼容的独立 `adb shell input`（白名单参数仍严格验证，target serial 与设备版本受限制）；其它系统继续使用持久化快速 ADB 输入（正常测试通过）。
+- MJPEG 接口每帧固定空等 550ms 改为 90ms；仍按 backpressure 正确串行读取 PNG，限制 CPU 过度争用。浏览器 `useMobileTouch` 单击由双击检测时先等待 200ms 修改为立即下发第一个 tap，200ms 内发生同位置第二下点击仅吞掉第二次，满足“双击 = 一次 tap”，长按、拖动、Shift 滚轮与右键保持原行为。
+- Android 4.4 页面自动选择 MJPEG 并禁用该系统不支持的 H.264 选项（显示明确中文说明）；Android 7+ 默认为 H.264，可以手动选 MJPEG 或定时截图。
+- 真实服务验收：旧会话 `mob-efeb297c-e5ff-453e-bf32-996062d920aa` 截图 HTTP 200、正确 PNG，MJPEG 流 200 并连续输出真实 PNG。Headless Chrome 连接 Android 4.4 MJPEG 显示 1080x1920，Android 7 H264 Canvas 解码到 1080x1920；两模式通过 CDP mouse down/up 并拦截 actions 请求，均在 65ms 内检测到第一个 tap，双击 1 次、隔开后第二次单击也正常。Android 7 创建临时测试会话并在测试后释放成功 HTTP 200，原有用户会话不改动。
+- 端到端 HTTP 基准通过登录后的 `28088` API：Android 4.4 /actions tap 5 次 357/341/345/337/343 ms 平均 345ms，截图 5 次 294/323/285/295/297 ms 平均 299ms，MJPEG 帧间隔 382/361/356/368/360ms 平均 365ms。Android 7 tap 163/144/138/135/133ms 平均 143ms，截图 184/188/192/177/174ms 平均 183ms，MJPEG 帧间隔 263/262/258/327/395ms 平均 301ms。注意这是输入请求 RTT 与视频帧间隔，非完整点击到可见像素变化耗时。
+- `scripts/test-mobile-screenshot-capture.mjs` 4/4 通过；`scripts/test-adb-fast-input.mjs` 2/2 通过，Control API 69/69 通过，console Vite + TSC / 全 workspace lint 通过。Docker Control API 重建部署，Windows Agent 重启，LAN `28088` HTTP 200，移动烟雾测试通过。
+
+### 2026-10-09 · APK 文件选择区域重构
+
+- 用户截图显示 `应用管理` 上传区域仍是原生 `<input type=file>`，出现「选择文件 / 未选择任何文件」等浏览器系统控件。将其替换为项目主题统一的 `MobileApkUploader.tsx` 上传区：自定义 dashed dropzone、图标、格式与大小说明、键盘焦点、点击文件选择、拖放单个 APK，使用隐藏但可访问的原生 input。
+- 文件选择后会在单独行展示名称、格式、大小（KB/MB）、待安装/已安装状态，以及清除和更换操作；下方显示目标设备和「安装到设备」按钮。合法文件要明确点击安装才触发上传，避免误选后自动安装；安装期间禁用重复提交并显示状态，成功后禁用重复安装。保持现有 API `/api/v1/mobile/sessions/:id/install`、文件 100 MB 上限、成功后 App 列表刷新。
+- 新增 `apkUploadValidation.ts`：检查 .apk 扩展名（大小写不敏感）、文件至少 128 Bytes、最大 100 MiB，并格式化文件大小。4/4 单元测试通过。
+- Headless Chrome 登录真实 `28088`，以现有 Android 4.4.2 会话检查空状态、非法 ZIP 拖放提示、合法 APK 拖拽选择后文件信息和不会自动发安装请求、显式安装后完成标识、移除文件、原生 file input change、键盘可聚焦、390px 视口不溢出且安装按钮占满宽度；`APK_UPLOAD_UI=PASS`。安装请求在浏览器测试页临时拦截并返回模拟成功响应，没有向模拟器真实安装文件。
+- Console Web 构建、全 workspace TypeScript lint、Git diff --check 通过；Docker mobile-dev Control API 重建部署，LAN `28088` HTTP 200。
+- 回归烟雾测试原本硬编码认为 `Android_7_0_API24` 已在运行；在当前仅有 Android 4.4 设备在线的情况下误触发了 Android 7 AVD 启动并以“重复启动未被拒绝”失败。本轮识别到误启动的 `emulator-5582`，确认 Agent 管理、60 秒内启动、无活动租约后，通过 API 正常停止 HTTP 200，不删除 AVD。烟雾脚本已改成仅对真实已运行的托管 AVD 测重复启动拒绝，避免测试自发启动额外设备；复测通过 `DUPLICATE_AVD_REJECTION=PASS`，且 Android 4.4 用户 READY 租约仍正常。
+- 仅改应用上传展示和测试防误启动；没有触碰生产 8088 服务，尚未提交 Git 远端。
+
+### 2026-10-09 · 远程画面键盘输入与删除功能
+
+- 用户反馈 MJPEG/H.264 手机画面只能用页面下方「发送文本」，无法直接用电脑键盘输入文字或删除。根因：`useMobileTouch` 仅处理鼠标/手势，Canvas / IMG 不可键盘聚焦，且 Host Agent `allowedKeys` 仅含 HOME/BACK/APP_SWITCH/ENTER，缺少 DEL 和 FORWARD_DEL。
+- 在远程 Canvas 和 MJPEG Image 增加 `tabIndex=0`、聚焦轮廓、关联可访问的中文帮助提示；鼠标按下画面自动聚焦，不抢占网页输入框和浏览器 Ctrl/Alt/Command 快捷键。
+- 新增 `mobileKeyboardMapping.ts` 对物理键盘的英文、数字、空格、受支持常用符号映射 `{type:'text'}`；Backspace 映射 DEL (KEYCODE 67)、Delete 映射 FORWARD_DEL (112)、Enter 66、方向键 19/20/21/22、Escape BACK 4，Tab 留给网页焦点导航。字符采用约 45 ms 合并批次，和点击动作串行，确保点击设备文字框后键盘输入与删除顺序正确。
+- 更新 `scripts/android-poc-agent.mjs` 按键允许列表与相应 Android keyevent 白名单（只允许既定代号，无任意 shell 执行）。`scripts/test-mobile-keyboard-mapping.mjs` 4/4 通过；Console Web 和全工作区 TypeScript lint 构建通过，Agent JS 语法通过。
+- 重建 Docker mobile-dev API 并部署 28088，重新加载 Windows Agent，LAN HTTP 200。Headless Chrome 实际登录用户现存 READY 会话，并分别连接 Android 4.4 MJPEG `emulator-5588` 的 IMG、Android 14 H.264 `emulator-5582` 的 Canvas，点击画面确认焦点；依次键入 hi、Backspace、Delete、Enter、ArrowLeft，接收动作顺序 text(hi)/DEL/FORWARD_DEL/ENTER/DPAD_LEFT，全程通过。Ctrl+C 作为网页快捷键不被拦截。浏览器端动作接口在测试环境被临时 mock，仅测试 UI 端逻辑，不修改用户设备编辑内容。结果 `MJPEG_H264_REMOTE_KEYBOARD=PASS`。
+- 仅保证 Agent 原有文本白名单（英文、数字、空格、部分安全符号）可直接键入；中文 IME/全 Unicode 字符仍需专用 Android 输入法方案，不声称已经支持。
+- 现有 Android 4.4、Android 14 模拟器和活动会话未删除；`scripts/test-mobile-smoke.ps1` 复测通过。原生产 8088 未修改，未提交远端。
+
+### 2026-10-09 · Android 4.4 MJPEG 真正降低画面采集/转发延迟
+
+- 用户持续反馈画面延迟、卡顿。实测当前唯一在线的 Android 模拟器为 `emulator-5588`、Android 4.4.2（现有 READY 会话），Android 14 已不在线，不能把旧的 H.264 实测冒充本轮结果。
+- 真正瓶颈：旧方案 `adb shell screencap -p /data/local/tmp/...` + `adb pull` + 清理远端文件，每帧需多次 ADB 进程与 Android 内截图。8 次基准平均 **298ms**，Chrome 先前完整接口平均 299ms、MJPEG 帧间隔 365ms。
+- 在 Android Emulator Host 端发现 `adb -s emulator-5588 emu screenrecord screenshot <host-path>` 命令，可绕过旧 Android guest screencap 与 adb pull，直接将模拟器显示截图写入 Windows Host 唯一临时路径。Windows 绝对路径需使用正斜杠 `C:/...`，反斜杠会被控制台错误解析而返回 KO。实测 8 次平均 **102ms**，而旧 ADB pull 8 次平均 **298ms**；完整 PNG 仍是 1080x1920，不会产生触控坐标偏移。
+- `scripts/mobile-screenshot-capture.mjs` 接入此路径：仅允许 Windows 上的本机 `emulator-[0-9]+` 且 Android 4.4 走 Host Console；随机临时目录+文件、验证 PNG 签名与大小、成功/异常都清理缓存文件；若 emulator 控制台不支持或失败，按序列号 2 分钟内暂停尝试新路径，自动使用此前已验证的旧截图/拉取方案。新测试截图通过，当前无 Android 7/14 在线，现代 `exec-out` 检查跳过而非误报失败。
+- `apps/control-api/src/routes/mobile-devices.ts` MJPEG 每帧 90ms 固定空等待改为 45ms，同时 `PassThrough` highWaterMark 从 1MiB 降为 256KiB，减少慢客户端排队旧 PNG 帧；`deploy/nginx/nginx.mobile-dev.conf` 为 `stream|h264` 设独立实时反向代理 location，关闭 `proxy_buffering` / `proxy_request_buffering` / `proxy_cache` / gzip，`tcp_nodelay` 启用。Nginx `nginx -t` 验证通过且热重载成功。
+- 对现代 H.264 仅做保守改动：Agent `screenrecord --time-limit` 从 60 秒延长为 175 秒，页面视频正常结束时再次连接的等待从 1500ms 缩短为 350ms，降低周期性停顿。没有更改 WebCodecs delta 参考帧行为，不声称已在当前仅 Android 4.4 在线环境实机验证现代 H.264，待现代系统回归。
+- 改动 Docker Control API 和 Windows Agent 均已部署至 `28088`，未触碰 `8088`。对用户原 Android 4.4 READY 会话只进行只读截图与视频采集，不触摸或安装/停止应用，也不结束租约。
+- 端到端 `scripts/test-android44-live-latency.mjs` 验收：HTTP `/screenshot` 6次 [143,122,130,131,116,122]ms，**平均127ms**；12个连续 MJPEG 帧间隔 [162,172,177,166,176,178,162,181,152,173,169,170]ms，**平均170ms**（约5.9 fps），13帧 PNG 签名+1080x1920 验证通过。旧记录截图平均299ms、MJPEG间隔365ms。Headless Chrome `test-android44-mjpeg-browser.mjs` 验证初始及6.5秒后依然正常显示1080x1920、MJPEG选择有效、无页面错误。
+- Agent 健康、Nginx 语法、全工作区 TypeScript、Console Web、Control API 构建、`test-mobile-smoke.ps1` 以及 `28088` LAN HTTP200 检查通过。存在自然的逐帧 PNG 方案上限（当前约6fps），未声称已达到 20-60fps 或完整操作到最终像素改变的端到端延迟目标。要进一步流畅需考虑 Android Emulator Host 连续采集/WebRTC 或帧编码器与低延迟浏览器播放，不应把截图基准当成全链路体验。
+
+### 2026-10-09 · 页面右上角通知与移动提示自动关闭
+
+- 用户反馈“APK 安装完成”等成功提示需要人工关闭，始终占用页面。排查两个独立通知实现：`MobileDevicesPage` 的 `mobile-notice` 和 `AdminDashboardPage` 的右上角固定 notice 均只支持手动关闭，没有自动计时。
+- 增加可复用的 `apps/console-web/src/components/useAutoDismissNotice.ts`，成功 3500ms、错误 8000ms、信息 5000ms；React effect 及时清除旧定时器，并且在超时回调中只清除创建定时器时的同一消息对象，避免新通知被旧计时器误删。挂载/卸载后会清理定时器。
+- 移动页面操作期间 `busyAction` 的 info 进度通知暂停自动关闭，保证未完成操作不会提前隐藏状态；成功/失败结束后执行正常计时。将 `notify(error)` 中对持久 `error` 的赋值改为清空，防止临时错误 Toast 消失后又变成永久错误横幅；独立的 Agent/会话诊断错误仍保留。
+- 管理后台通知使用同一自动关闭 hook，右上角手动关闭按钮增加 `type=button`、`aria-label=关闭提示`，原视觉样式不变。
+- 单元测试 `scripts/test-auto-dismiss-notice.mjs` 3/3 通过，前端 Vite 构建与工作区 TypeScript 检查通过。
+- Headless Chrome 登录真实 `28088`，模拟 API（不真实清理、不安装 APK）验收：移动页面成功通知可见与 3.5s 自动清除、错误可读后 8s 清除且不会出现常驻错误横幅、连续相同提示的旧计时器不会提前关闭新通知、用户手动关闭可立即移除；管理后台右上角手动清理成功/失败消息分别按 3.5s/8s 自动清除。测试输出 `TOAST_AUTODISMISS_BROWSER_E2E=PASS`，运行耗时 32s。
+- 已重新构建并部署 Docker mobile-dev Control API/UI 到局域网 28088，HTTP 200，移动平台烟雾回归通过；保留既有 emulator-5588 会话，未修改原 8088，代码尚未提交远端。
+
+## 运行环境 → 设备池 → 会话管理：真实 AVD 设备使用顺序
+
+- 页面默认进入「运行环境」，先选择官方 SDK 镜像下载（必要时完成 SDK 授权），创建 AVD，然后在「本机模拟器配置」启动相应 AVD。Appium/ChromeDriver 自动化诊断移到页面末尾并折叠，不干扰下载与开机。
+- 「运行环境」「设备池」「会话管理」顶部共用三步操作导航。AVD 启动属于异步操作，只有 Android Agent 报告对应 AVD 的 serial，而且该设备状态为 device、已完成 booted、未被会话占用且 available，才展示「选择此设备」按钮；启动中明确提示等待就绪。运行中设备可点击该按钮进入设备池并预选正确序列号。
+- 设备池和会话管理使用统一的设备选择组件，默认只显示 Android 模拟器，按类型及可用状态排序。可以切到全部设备查看真机。未开机、离线或已有租约的设备不可被选中创建新会话。
+- 选择可用设备后选择「完整云手机」或「浏览器模式」（浏览器模式可以指定起始网址），点击「创建并连接会话」。同一 API POST /api/v1/mobile/sessions 负责设备绑定与租约；创建成功后进入「会话管理」中的远程控制画面。原有会话的「连接画面 / 结束」继续保留。
+- 在会话管理中可以直接选择已启动的模拟器，无须返回设备池；三个页面的当前设备选择状态同步，手动更换模拟器后不会因为列表轮询或 Tab 切换恢复旧的选项。
+- 运行环境、设备池、会话管理每约 6 秒刷新状态；AVD 正在启动/停止时约 3.5 秒刷新一次。服务端继续维护真实 booted、设备租约与访问控制，前端禁用状态不能替代服务端最终校验。
+- 回归：node scripts/test-mobile-three-tab-flow.mjs 使用浏览器内隔离的虚拟设备与请求替身验证环境到设备池预选、不同启动状态、会话管理直接创建、设备池直接创建、同设备不可重复占用、选择状态跨 Tab / 刷新保留。该测试不会实际创建 AVD 或占用生产会话。真实开机仍需对实际 Windows Agent 进行集成验收。

@@ -31,6 +31,7 @@ import { SessionCoreService } from './services/session-core.service.js';
 import { ViewerTokenService } from './services/viewer-token.service.js';
 import { NodeRouterService } from './services/node-router.service.js';
 import { NodeRecoveryService } from './services/node-recovery.service.js';
+import { MobileArtifactsService } from './services/mobile-artifacts.service.js';
 
 async function main() {
   const config = loadConfig();
@@ -113,7 +114,8 @@ async function main() {
     authService,
     sessionCore,
     new ViewerTokenService(config.viewerSecret, config.viewerTokenTtlSeconds),
-    nodeRouter
+    nodeRouter,
+    new MobileArtifactsService(config)
   );
 
   const deviceRegistry = new DeviceRegistryService(config);
