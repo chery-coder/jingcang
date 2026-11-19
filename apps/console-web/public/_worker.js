@@ -115,6 +115,38 @@ export default {
       return json({}, 204);
     }
 
+    // Proxy API traffic to local control plane via Cloudflare Tunnel
+    const BACKEND_ORIGIN = env?.BACKEND_URL || "https://api.jingguohua.cc.cd";
+    if (url.pathname.startsWith("/api/")) {
+      try {
+        const targetUrl = new URL(url.pathname + url.search, BACKEND_ORIGIN);
+        const headers = new Headers(request.headers);
+        headers.set("Host", targetUrl.host);
+        headers.set("X-Forwarded-Host", url.host);
+        headers.set("X-Forwarded-Proto", url.protocol.replace(":", ""));
+
+        const proxyRequest = new Request(targetUrl.toString(), {
+          method: request.method,
+          headers: headers,
+          body: ["GET", "HEAD"].includes(method) ? undefined : request.body,
+          redirect: "manual"
+        });
+
+        const response = await fetch(proxyRequest);
+        const responseHeaders = new Headers(response.headers);
+        responseHeaders.set("Access-Control-Allow-Origin", url.origin || "*");
+        responseHeaders.set("Access-Control-Allow-Credentials", "true");
+
+        return new Response(response.body, {
+          status: response.status,
+          statusText: response.statusText,
+          headers: responseHeaders
+        });
+      } catch (proxyError) {
+        console.warn("Backend proxy to " + BACKEND_ORIGIN + " failed, falling back to mock:", proxyError);
+      }
+    }
+
     // Auth endpoints
     if (url.pathname === "/api/v1/auth/me") {
       return json({

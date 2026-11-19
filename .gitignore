@@ -18,3 +18,4 @@ deploy/browser-images/
 deploy/dockerhub/browser-images/
 
 /deploy/.env.mobile-agent
+/deploy/.env.tunnel-token
