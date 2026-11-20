@@ -14,5 +14,5 @@ if (-not (Test-Path $cloudflaredPath)) {
     $cloudflaredPath = (Get-Command cloudflared -ErrorAction SilentlyContinue).Source
 }
 
-Write-Host "Starting Cloudflare Tunnel to map https://api.jingguohua.cc.cd -> http://127.0.0.1:8088 ..."
-& $cloudflaredPath tunnel run --token $tunnelToken
+Write-Host "Starting Cloudflare Tunnel (HTTP2 protocol) to map https://api.jingguohua.cc.cd -> http://127.0.0.1:8088 ..."
+& $cloudflaredPath tunnel run --protocol http2 --token $tunnelToken
