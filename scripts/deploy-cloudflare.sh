@@ -6,7 +6,11 @@ echo "Node Version: $(node -v)"
 echo "NPM Version: $(npm -v)"
 echo "Current User: $(whoami 2>/dev/null || id -u 2>/dev/null || echo 'unknown')"
 
-export CLOUDFLARE_API_TOKEN="${CLOUDFLARE_API_TOKEN:?CLOUDFLARE_API_TOKEN is required}"
+if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+  echo "错误: 缺少 CLOUDFLARE_API_TOKEN 环境变量，请在 CI 密钥配置或运行环境中注入。" >&2
+  exit 1
+fi
+export CLOUDFLARE_API_TOKEN
 export CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-c9bd81d548281ed42de6ced9c0eaa9cd}"
 export CI=true
 
